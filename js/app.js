@@ -700,24 +700,27 @@ class AppController {
         const toggleFullscreenChartBtn = document.getElementById('toggleFullscreenChartBtn');
         if (toggleFullscreenChartBtn) {
             toggleFullscreenChartBtn.addEventListener('click', () => {
-                document.body.classList.toggle('fullscreen-chart-active');
-            });
-        }
+                const isActive = document.body.classList.toggle('fullscreen-chart-active');
 
-        // --- Minimize/Maximize Floating AI Summary Overlay Card ---
-        const minimizeFloatingAiBtn = document.getElementById('minimizeFloatingAiBtn');
-        const floatingAiSummary = document.getElementById('floatingAiSummary');
-
-        if (minimizeFloatingAiBtn && floatingAiSummary) {
-            minimizeFloatingAiBtn.addEventListener('click', () => {
-                const isMin = floatingAiSummary.classList.toggle('minimized');
-                const icon = minimizeFloatingAiBtn.querySelector('i') || minimizeFloatingAiBtn;
-                if (isMin) {
-                    icon.setAttribute('data-lucide', 'plus-square');
-                } else {
-                    icon.setAttribute('data-lucide', 'minus-square');
+                // Toggle the icon to minimize/shrink
+                const icon = toggleFullscreenChartBtn.querySelector('i');
+                if (icon) {
+                    if (isActive) {
+                        icon.setAttribute('data-lucide', 'minimize');
+                    } else {
+                        icon.setAttribute('data-lucide', 'expand');
+                    }
+                    lucide.createIcons();
                 }
-                lucide.createIcons();
+
+                // Explicitly trigger a chart resize
+                setTimeout(() => {
+                    if (this.chartManager && this.chartManager.chart) {
+                        const width = this.chartManager.container.offsetWidth;
+                        const height = this.chartManager.container.offsetHeight;
+                        this.chartManager.chart.resize(width, height);
+                    }
+                }, 100);
             });
         }
 
@@ -744,20 +747,6 @@ class AppController {
         if (drawTextBtn) {
             drawTextBtn.addEventListener('click', () => {
                 this.chartManager.startDrawingMode('text');
-            });
-        }
-
-        // --- Floating AI Recommendation card clicks ---
-        const floatingWhyBtn = document.getElementById('floatingWhyBtn');
-        if (floatingWhyBtn) {
-            floatingWhyBtn.addEventListener('click', () => {
-                this.showAiAssessmentModal();
-            });
-        }
-        const floatingTakeBtn = document.getElementById('floatingTakeBtn');
-        if (floatingTakeBtn) {
-            floatingTakeBtn.addEventListener('click', () => {
-                this.saveCurrentSetupToJournal();
             });
         }
 
@@ -1379,43 +1368,6 @@ class AppController {
             }
         }
 
-        // Dynamic Floating AI Summary Overlay Card Update
-        const floatRecBadge = document.getElementById('floatingRecBadge');
-        const floatConfidence = document.getElementById('floatingConfidenceText');
-        const floatGrade = document.getElementById('floatingGradeText');
-        const floatCard = document.getElementById('floatingAiSummary');
-
-        if (floatConfidence) {
-            floatConfidence.textContent = decision.confidence || '0%';
-        }
-        if (floatGrade) {
-            const gradeLetter = decision.tradeQuality >= 90 ? 'A' : (decision.tradeQuality >= 80 ? 'B' : (decision.tradeQuality >= 70 ? 'C' : 'D'));
-            floatGrade.textContent = gradeLetter;
-        }
-
-        if (floatRecBadge) {
-            const isLong = decision.recommendation.includes('Long');
-            const isShort = decision.recommendation.includes('Short');
-            if (isLong) {
-                floatRecBadge.textContent = "BUY / LONG";
-                floatRecBadge.className = "font-black text-sm tracking-wider text-[#0ecb81]";
-                if (floatCard) {
-                    floatCard.className = "absolute right-2.5 top-2.5 bg-[#181a20]/90 backdrop-blur border border-[#0ecb81] rounded-lg shadow-2xl p-2.5 w-64 z-20 transition duration-300 glow-green";
-                }
-            } else if (isShort) {
-                floatRecBadge.textContent = "SELL / SHORT";
-                floatRecBadge.className = "font-black text-sm tracking-wider text-[#f6465d]";
-                if (floatCard) {
-                    floatCard.className = "absolute right-2.5 top-2.5 bg-[#181a20]/90 backdrop-blur border border-[#f6465d] rounded-lg shadow-2xl p-2.5 w-64 z-20 transition duration-300 glow-red";
-                }
-            } else {
-                floatRecBadge.textContent = "HOLD / WAIT";
-                floatRecBadge.className = "font-black text-sm tracking-wider text-amber-500";
-                if (floatCard) {
-                    floatCard.className = "absolute right-2.5 top-2.5 bg-[#181a20]/90 backdrop-blur border border-gray-800 rounded-lg shadow-2xl p-2.5 w-64 z-20 transition duration-300";
-                }
-            }
-        }
 
         // Animate AI gauge
         this.animateAiGauge(decision.score);

@@ -183,23 +183,21 @@ body.fullscreen-chart-active #workspaceLeftColumn {
 }
 
 body.fullscreen-chart-active #chartContainer {
+    position: fixed !important;
+    top: 0 !important;
+    left: 0 !important;
+    right: 0 !important;
+    bottom: 0 !important;
+    width: 100vw !important;
     height: 100vh !important;
-    min-height: 100vh !important;
+    z-index: 9999 !important;
+    background-color: #181a20 !important;
+    display: flex !important;
+    flex-direction: column !important;
 }
 
 body.fullscreen-chart-active #chartDiv {
     height: calc(100vh - 40px) !important;
+    flex: 1 !important;
 }
 
-/* Floating AI Summary overlay minimizer transitions */
-#floatingAiSummary {
-    transition: height 0.25s ease, opacity 0.2s ease;
-}
-#floatingAiSummary.minimized {
-    height: 34px !important;
-    width: 180px !important;
-    overflow: hidden;
-}
-#floatingAiSummary.minimized #floatingAiSummaryContent {
-    display: none !important;
-}
