@@ -111,6 +111,13 @@ class AppController {
     }
 
     async init() {
+        // Programmatically re-parent bottom tab content wrapper to the modal content container
+        const wrapper = document.getElementById('bottomTabContentWrapper');
+        const modalContent = document.getElementById('analysisModalContent');
+        if (wrapper && modalContent) {
+            modalContent.appendChild(wrapper);
+        }
+
         // Initialize static icons first
         lucide.createIcons();
 
@@ -550,6 +557,14 @@ class AppController {
         // Bottom panel Tab Toggle
         document.querySelectorAll('.summary-tab-btn').forEach(btn => {
             btn.addEventListener('click', (e) => {
+                // Automatically open the popup modal when a tab button is clicked
+                const hubModal = document.getElementById('analysisPopupModal');
+                if (hubModal && hubModal.classList.contains('hidden')) {
+                    hubModal.classList.remove('hidden');
+                    hubModal.classList.add('flex');
+                    lucide.createIcons();
+                }
+
                 document.querySelectorAll('.summary-tab-btn').forEach(b => {
                     b.classList.remove('border-amber-500', 'text-amber-500');
                     b.classList.add('border-transparent', 'text-gray-400');
@@ -762,6 +777,61 @@ class AppController {
                         icon.setAttribute('data-lucide', 'chevron-down');
                     } else {
                         icon.setAttribute('data-lucide', 'chevron-up');
+                    }
+                    lucide.createIcons();
+                }
+            });
+        });
+
+        // --- Left Sidebar Analysis Tab and Hub Triggers ---
+        const openHubBtn = document.getElementById('openAnalysisHubBtn');
+        const closeHubBtn = document.getElementById('closeAnalysisModalBtn');
+        const hubModal = document.getElementById('analysisPopupModal');
+
+        if (openHubBtn && hubModal) {
+            openHubBtn.addEventListener('click', () => {
+                hubModal.classList.remove('hidden');
+                hubModal.classList.add('flex');
+
+                // Switch to the first tab (sentiment) if no tab is selected
+                const firstTab = document.querySelector('.summary-tab-btn');
+                if (firstTab) firstTab.click();
+
+                lucide.createIcons();
+            });
+        }
+
+        if (closeHubBtn && hubModal) {
+            closeHubBtn.addEventListener('click', () => {
+                hubModal.classList.add('hidden');
+                hubModal.classList.remove('flex');
+            });
+        }
+
+        // Close on backdrop click
+        if (hubModal) {
+            hubModal.addEventListener('click', (e) => {
+                if (e.target === hubModal) {
+                    hubModal.classList.add('hidden');
+                    hubModal.classList.remove('flex');
+                }
+            });
+        }
+
+        // Handle clicking any of the shortcut analysis buttons in the left sidebar
+        document.querySelectorAll('.left-analysis-tab-btn').forEach(btn => {
+            btn.addEventListener('click', (e) => {
+                const tabId = e.currentTarget.getAttribute('data-sidebar-tab');
+                if (hubModal) {
+                    hubModal.classList.remove('hidden');
+                    hubModal.classList.add('flex');
+
+                    // Locate corresponding tab button in the modal and click it programmatically
+                    const targetBtn = document.querySelector(`.summary-tab-btn[data-tab="${tabId}"]`);
+                    if (targetBtn) {
+                        targetBtn.click();
+                        // Scroll the target tab button into view inside the scrolling list
+                        targetBtn.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
                     }
                     lucide.createIcons();
                 }

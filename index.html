@@ -308,6 +308,150 @@
         <!-- MAIN WORKSPACE -->
         <div id="terminalWorkspace" class="flex-1 flex overflow-hidden relative">
             
+            <!-- NEW LEFT SIDE NAVIGATION MENU -->
+            <div id="leftAnalysisSideMenu" class="w-16 bg-[#12141a] border-r border-gray-800 flex flex-col items-center py-4 flex-shrink-0 z-30">
+                <!-- Golden glowing brain button at the top -->
+                <div class="w-full flex justify-center pb-3 border-b border-gray-800/60 mb-2">
+                    <button id="openAnalysisHubBtn" class="w-11 h-11 bg-gradient-to-tr from-amber-500 to-amber-600 rounded-lg text-black flex flex-col items-center justify-center transition duration-150 hover:scale-105 shadow-[0_0_15px_rgba(245,158,11,0.3)] relative group">
+                        <i data-lucide="brain" class="w-5 h-5"></i>
+                        <span class="text-[8px] font-black uppercase tracking-tight leading-none mt-0.5">INTEL</span>
+                        <!-- Tooltip -->
+                        <span class="absolute left-16 bg-[#181a20] border border-gray-800 text-amber-500 font-bold text-xs px-2.5 py-1.5 rounded-md shadow-2xl whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none z-[110]">
+                            Open AI Analysis Hub
+                        </span>
+                    </button>
+                </div>
+
+                <!-- Scrollable list of analysis tab shortcuts -->
+                <div class="flex-1 w-full overflow-y-auto scrollbar-none flex flex-col items-center space-y-3 pb-4">
+                    <!-- 1. Market Intelligence & Sentiment -->
+                    <button class="left-analysis-tab-btn w-11 h-11 flex flex-col items-center justify-center rounded-lg text-gray-400 hover:text-amber-500 hover:bg-gray-800/50 transition duration-150 relative group" data-sidebar-tab="sentiment">
+                        <i data-lucide="activity" class="w-4 h-4"></i>
+                        <span class="text-[8px] font-bold mt-1 scale-90 tracking-tighter">Sentiment</span>
+                        <span class="absolute left-16 bg-[#181a20] border border-gray-800 text-white text-xs px-2.5 py-1.5 rounded-md shadow-2xl whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none z-[110]">
+                            Market Intelligence & Sentiment
+                        </span>
+                    </button>
+
+                    <!-- 2. Smart Money Concepts -->
+                    <button class="left-analysis-tab-btn w-11 h-11 flex flex-col items-center justify-center rounded-lg text-gray-400 hover:text-amber-500 hover:bg-gray-800/50 transition duration-150 relative group" data-sidebar-tab="smc">
+                        <i data-lucide="shield-alert" class="w-4 h-4"></i>
+                        <span class="text-[8px] font-bold mt-1 scale-90 tracking-tighter">SMC</span>
+                        <span class="absolute left-16 bg-[#181a20] border border-gray-800 text-white text-xs px-2.5 py-1.5 rounded-md shadow-2xl whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none z-[110]">
+                            Smart Money Concepts (SMC)
+                        </span>
+                    </button>
+
+                    <!-- 3. AI Trade Thesis -->
+                    <button class="left-analysis-tab-btn w-11 h-11 flex flex-col items-center justify-center rounded-lg text-gray-400 hover:text-amber-500 hover:bg-gray-800/50 transition duration-150 relative group" data-sidebar-tab="thesis">
+                        <i data-lucide="file-text" class="w-4 h-4"></i>
+                        <span class="text-[8px] font-bold mt-1 scale-90 tracking-tighter">Thesis</span>
+                        <span class="absolute left-16 bg-[#181a20] border border-gray-800 text-white text-xs px-2.5 py-1.5 rounded-md shadow-2xl whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none z-[110]">
+                            Institutional AI Trade Thesis
+                        </span>
+                    </button>
+
+                    <!-- 4. Order Flow Panel -->
+                    <button class="left-analysis-tab-btn w-11 h-11 flex flex-col items-center justify-center rounded-lg text-gray-400 hover:text-amber-500 hover:bg-gray-800/50 transition duration-150 relative group" data-sidebar-tab="orderflow">
+                        <i data-lucide="layers" class="w-4 h-4"></i>
+                        <span class="text-[8px] font-bold mt-1 scale-90 tracking-tighter">Flow</span>
+                        <span class="absolute left-16 bg-[#181a20] border border-gray-800 text-white text-xs px-2.5 py-1.5 rounded-md shadow-2xl whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none z-[110]">
+                            Order Flow Panel
+                        </span>
+                    </button>
+
+                    <!-- 5. Liquidation Analysis -->
+                    <button class="left-analysis-tab-btn w-11 h-11 flex flex-col items-center justify-center rounded-lg text-gray-400 hover:text-amber-500 hover:bg-gray-800/50 transition duration-150 relative group" data-sidebar-tab="liquidation">
+                        <i data-lucide="droplet" class="w-4 h-4"></i>
+                        <span class="text-[8px] font-bold mt-1 scale-90 tracking-tighter">Liq</span>
+                        <span class="absolute left-16 bg-[#181a20] border border-gray-800 text-white text-xs px-2.5 py-1.5 rounded-md shadow-2xl whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none z-[110]">
+                            Liquidation Analysis
+                        </span>
+                    </button>
+
+                    <!-- 6. News Intelligence Center -->
+                    <button class="left-analysis-tab-btn w-11 h-11 flex flex-col items-center justify-center rounded-lg text-gray-400 hover:text-amber-500 hover:bg-gray-800/50 transition duration-150 relative group" data-sidebar-tab="news">
+                        <i data-lucide="newspaper" class="w-4 h-4"></i>
+                        <span class="text-[8px] font-bold mt-1 scale-90 tracking-tighter">News</span>
+                        <span class="absolute left-16 bg-[#181a20] border border-gray-800 text-white text-xs px-2.5 py-1.5 rounded-md shadow-2xl whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none z-[110]">
+                            News Intelligence Center
+                        </span>
+                    </button>
+
+                    <!-- 7. AI Trade Journal -->
+                    <button class="left-analysis-tab-btn w-11 h-11 flex flex-col items-center justify-center rounded-lg text-gray-400 hover:text-amber-500 hover:bg-gray-800/50 transition duration-150 relative group" data-sidebar-tab="journal">
+                        <i data-lucide="book-open" class="w-4 h-4"></i>
+                        <span class="text-[8px] font-bold mt-1 scale-90 tracking-tighter">Journal</span>
+                        <span class="absolute left-16 bg-[#181a20] border border-gray-800 text-white text-xs px-2.5 py-1.5 rounded-md shadow-2xl whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none z-[110]">
+                            AI Trade Journal
+                        </span>
+                    </button>
+
+                    <!-- 8. Recent AI Signal History -->
+                    <button class="left-analysis-tab-btn w-11 h-11 flex flex-col items-center justify-center rounded-lg text-gray-400 hover:text-amber-500 hover:bg-gray-800/50 transition duration-150 relative group" data-sidebar-tab="signals">
+                        <i data-lucide="trending-up" class="w-4 h-4"></i>
+                        <span class="text-[8px] font-bold mt-1 scale-90 tracking-tighter">Signals</span>
+                        <span class="absolute left-16 bg-[#181a20] border border-gray-800 text-white text-xs px-2.5 py-1.5 rounded-md shadow-2xl whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none z-[110]">
+                            Recent AI Signal History
+                        </span>
+                    </button>
+
+                    <!-- 9. Crypto Heatmap -->
+                    <button class="left-analysis-tab-btn w-11 h-11 flex flex-col items-center justify-center rounded-lg text-gray-400 hover:text-amber-500 hover:bg-gray-800/50 transition duration-150 relative group" data-sidebar-tab="heatmap">
+                        <i data-lucide="grid" class="w-4 h-4"></i>
+                        <span class="text-[8px] font-bold mt-1 scale-90 tracking-tighter">Heatmap</span>
+                        <span class="absolute left-16 bg-[#181a20] border border-gray-800 text-white text-xs px-2.5 py-1.5 rounded-md shadow-2xl whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none z-[110]">
+                            Crypto Heatmap Treemap
+                        </span>
+                    </button>
+
+                    <!-- 10. Derivatives Intelligence -->
+                    <button class="left-analysis-tab-btn w-11 h-11 flex flex-col items-center justify-center rounded-lg text-gray-400 hover:text-amber-500 hover:bg-gray-800/50 transition duration-150 relative group" data-sidebar-tab="derivatives">
+                        <i data-lucide="percent" class="w-4 h-4"></i>
+                        <span class="text-[8px] font-bold mt-1 scale-90 tracking-tighter">Derivs</span>
+                        <span class="absolute left-16 bg-[#181a20] border border-gray-800 text-white text-xs px-2.5 py-1.5 rounded-md shadow-2xl whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none z-[110]">
+                            Derivatives Market Intelligence
+                        </span>
+                    </button>
+
+                    <!-- 11. Market Sentiment Dashboard -->
+                    <button class="left-analysis-tab-btn w-11 h-11 flex flex-col items-center justify-center rounded-lg text-gray-400 hover:text-amber-500 hover:bg-gray-800/50 transition duration-150 relative group" data-sidebar-tab="sentiment_dashboard">
+                        <i data-lucide="bar-chart-3" class="w-4 h-4"></i>
+                        <span class="text-[8px] font-bold mt-1 scale-90 tracking-tighter">Metrics</span>
+                        <span class="absolute left-16 bg-[#181a20] border border-gray-800 text-white text-xs px-2.5 py-1.5 rounded-md shadow-2xl whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none z-[110]">
+                            Market Sentiment Dashboard
+                        </span>
+                    </button>
+
+                    <!-- 12. Token Info -->
+                    <button class="left-analysis-tab-btn w-11 h-11 flex flex-col items-center justify-center rounded-lg text-gray-400 hover:text-amber-500 hover:bg-gray-800/50 transition duration-150 relative group" data-sidebar-tab="tokeninfo">
+                        <i data-lucide="info" class="w-4 h-4"></i>
+                        <span class="text-[8px] font-bold mt-1 scale-90 tracking-tighter">Token</span>
+                        <span class="absolute left-16 bg-[#181a20] border border-gray-800 text-white text-xs px-2.5 py-1.5 rounded-md shadow-2xl whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none z-[110]">
+                            Token Info & Official Profile
+                        </span>
+                    </button>
+
+                    <!-- 13. Economic Events -->
+                    <button class="left-analysis-tab-btn w-11 h-11 flex flex-col items-center justify-center rounded-lg text-gray-400 hover:text-amber-500 hover:bg-gray-800/50 transition duration-150 relative group" data-sidebar-tab="economic_calendar">
+                        <i data-lucide="calendar" class="w-4 h-4"></i>
+                        <span class="text-[8px] font-bold mt-1 scale-90 tracking-tighter">Macro</span>
+                        <span class="absolute left-16 bg-[#181a20] border border-gray-800 text-white text-xs px-2.5 py-1.5 rounded-md shadow-2xl whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none z-[110]">
+                            Economic Calendar & Macro Events
+                        </span>
+                    </button>
+
+                    <!-- 14. Trade Checklist -->
+                    <button class="left-analysis-tab-btn w-11 h-11 flex flex-col items-center justify-center rounded-lg text-gray-400 hover:text-amber-500 hover:bg-gray-800/50 transition duration-150 relative group" data-sidebar-tab="trade_checklist">
+                        <i data-lucide="check-square" class="w-4 h-4"></i>
+                        <span class="text-[8px] font-bold mt-1 scale-90 tracking-tighter">Check</span>
+                        <span class="absolute left-16 bg-[#181a20] border border-gray-800 text-white text-xs px-2.5 py-1.5 rounded-md shadow-2xl whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none z-[110]">
+                            Rule-Based Trade Checklist
+                        </span>
+                    </button>
+                </div>
+            </div>
+
             <!-- LEFT COLUMN (PRIMARY - 70% width) -->
             <div id="workspaceLeftColumn" class="h-full flex flex-col flex-1 min-w-0 bg-[#0b0e11] relative" style="width: 70%;">
                 
@@ -408,8 +552,8 @@
                     </div>
                 </div>
 
-                <!-- COLLAPSIBLE INSTITUTIONAL TABBED LAYOUT (Bottom Panel Container) -->
-                <div id="bottomPanelContainer" class="bg-[#181a20] flex flex-col border-t border-gray-800" style="height: 280px; min-height: 40px;">
+                <!-- COLLAPSIBLE INSTITUTIONAL TABBED LAYOUT (Bottom Panel Container) - Hidden to make Chart bigger -->
+                <div id="bottomPanelContainer" class="hidden" style="display: none !important;">
 
                     <!-- Panel Collapsible Top bar -->
                     <div class="h-10 px-4 border-b border-gray-800 flex items-center justify-between bg-[#12141a]/95 flex-shrink-0">
@@ -2147,6 +2291,34 @@
                         <div class="text-center text-gray-500 text-xs py-4">No active alerts set for this coin.</div>
                     </div>
                 </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- PREMIUM AI ANALYSIS HUB POPUP MODAL -->
+    <div id="analysisPopupModal" class="fixed inset-0 bg-black/80 flex items-center justify-center z-[150] hidden backdrop-blur-sm p-4">
+        <div class="bg-[#12141a] border border-gray-800 rounded-xl w-full max-w-6xl h-[85vh] flex flex-col shadow-2xl overflow-hidden transition-all duration-300">
+            <!-- Modal Header -->
+            <div class="flex items-center justify-between px-6 py-4 border-b border-gray-800 bg-[#181a20] flex-shrink-0">
+                <div class="flex items-center space-x-3">
+                    <div class="w-7 h-7 rounded-lg bg-gradient-to-tr from-amber-500 to-amber-600 flex items-center justify-center text-black font-bold">
+                        ⚡
+                    </div>
+                    <div>
+                        <h3 class="text-sm font-black uppercase tracking-wider text-white leading-none">NEURAL MARKET INTELLIGENCE HUB</h3>
+                        <span class="text-[10px] text-amber-500 font-bold uppercase tracking-widest mt-1.5 block">NEXUS AI FUTURES V2 PRO</span>
+                    </div>
+                </div>
+                <div class="flex items-center space-x-2">
+                    <button id="closeAnalysisModalBtn" class="p-1.5 hover:bg-gray-800 rounded-lg text-gray-400 hover:text-white transition flex items-center justify-center">
+                        <i data-lucide="x" class="w-5 h-5"></i>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Modal Content (Tab Content Wrapper moved here) -->
+            <div id="analysisModalContent" class="flex-1 overflow-hidden p-6 flex flex-col bg-[#0b0e11]">
+                <!-- Tab Headers and Tab contents live here, reparented programmatically -->
             </div>
         </div>
     </div>
