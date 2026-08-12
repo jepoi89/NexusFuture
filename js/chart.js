@@ -13,6 +13,7 @@ import {
 } from './indicators.js';
 
 import { detectPatterns } from './patterns.js';
+import { DrawingEngine } from './drawing-engine.js';
 
 export class ChartManager {
     /**
@@ -74,6 +75,24 @@ export class ChartManager {
         };
 
         this.cachedCandles = [];
+
+        // Automatic Intelligent AI Drawing Engine
+        this.drawingEngine = new DrawingEngine();
+        this.aiDrawingSeriesObjects = [];
+        this.aiDrawSettings = {
+            swings: true,
+            sr: true,
+            trendlines: true,
+            channels: true,
+            patterns: true,
+            bos: true,
+            liquidity: true,
+            fvg: true,
+            ob: true,
+            targets: true
+        };
+        this.latestDrawingAnalysis = null;
+
         this.initChart();
     }
 
@@ -233,7 +252,13 @@ export class ChartManager {
 
         // 3. Clear/Re-render overlays and drawings
         this.redrawIndicators();
-        this.drawPatternMarkers();
+
+        // Let's run full AI analyze drawings if we have latestDrawingAnalysis
+        if (this.latestDrawingAnalysis) {
+            this.aiAnalyze(false); // redraw without full re-analyze if cache is present, or re-run
+        } else {
+            this.drawPatternMarkers();
+        }
 
         // 4. Run Smart Zones analysis & draw on chart
         this.detectAndDrawSmartZones();
@@ -262,6 +287,11 @@ export class ChartManager {
             } else {
                 this.cachedCandles.push(candle);
                 if (this.cachedCandles.length > 1000) this.cachedCandles.shift();
+
+                // Confirmed close! Re-run AI drawings automatically to avoid look-ahead biases
+                if (this.latestDrawingAnalysis) {
+                    this.aiAnalyze(true);
+                }
             }
         }
     }
@@ -336,7 +366,6 @@ export class ChartManager {
                 };
             }).filter(pt => pt.value !== null && pt.value !== undefined);
 
-            // Colored lines can be simulated by drawing line points
             const series = this.chart.addLineSeries({
                 lineWidth: 2,
                 priceLineVisible: false,
@@ -354,7 +383,6 @@ export class ChartManager {
                 value: psarData[i]
             })).filter(pt => pt.value !== null);
 
-            // Draw as dotted points on line chart
             const series = this.chart.addLineSeries({
                 color: '#f59e0b',
                 lineWidth: 1,
@@ -378,19 +406,16 @@ export class ChartManager {
 
     /**
      * Smart Support & Resistance Zone Detector
-     * Computes S/R, Supply/Demand, and Liquidity zones and renders them as colored bands
      */
     detectAndDrawSmartZones() {
         const data = this.cachedCandles;
         if (data.length < 20) return;
 
-        // Clear existing zone series
         this.zoneSeriesObjects.forEach(obj => {
             try { this.chart.removeSeries(obj); } catch (e) {}
         });
         this.zoneSeriesObjects = [];
 
-        // Simple Local Peak / Valley finder
         let highest = -Infinity;
         let lowest = Infinity;
         let highestVolCandle = data[0];
@@ -404,31 +429,25 @@ export class ChartManager {
         const currentPrice = data[data.length - 1].close;
         const priceRange = highest - lowest;
 
-        // Zone 1: Support Zone (Green) near local lows
         const suppPivot = lowest + priceRange * 0.08;
         const suppTop = suppPivot * 1.004;
         const suppBottom = suppPivot * 0.996;
 
-        // Zone 2: Resistance Zone (Red) near local highs
         const resPivot = highest - priceRange * 0.08;
         const resTop = resPivot * 1.004;
         const resBottom = resPivot * 0.996;
 
-        // Zone 3: Demand Zone (Lower boundary of heavy accumulation)
         const demandPivot = lowest + priceRange * 0.02;
         const demandTop = demandPivot * 1.005;
         const demandBottom = demandPivot * 0.995;
 
-        // Zone 4: Supply Zone (Upper boundary of heavy distribution)
         const supplyPivot = highest - priceRange * 0.02;
         const supplyTop = supplyPivot * 1.005;
         const supplyBottom = supplyPivot * 0.995;
 
-        // Zone 5: Liquidity Zones (areas of clustered stop-loss hunting)
         const liqHigh = highest * 1.003;
         const liqLow = lowest * 0.997;
 
-        // Count historical touches (price passing through boundaries)
         const countTouches = (level, pct = 0.005) => {
             let touches = 0;
             data.forEach(c => {
@@ -442,7 +461,6 @@ export class ChartManager {
         const suppTouches = countTouches(suppPivot);
         const resTouches = countTouches(resPivot);
 
-        // Zone conversions (resistance becomes support when broken)
         let suppStatus = "Holding";
         let resStatus = "Holding";
 
@@ -466,7 +484,6 @@ export class ChartManager {
             resStatus = "Weakening";
         }
 
-        // Compile Zone Metadata
         this.detectedZones = {
             support: {
                 pivot: suppPivot,
@@ -494,48 +511,40 @@ export class ChartManager {
             liquidityLow: liqLow
         };
 
-        // Render S/R boundary lines on chart to represent the zones beautifully
-        const drawZoneLine = (value, color, style = 2) => {
-            const series = this.chart.addLineSeries({
-                color,
-                lineWidth: 1,
-                lineStyle: style,
-                priceLineVisible: false,
-                crosshairMarkerVisible: false
-            });
-            const lineData = data.map(c => ({ time: c.time, value }));
-            series.setData(lineData);
-            this.zoneSeriesObjects.push(series);
-        };
+        // If automatic AI Support/Resistance drawing layer is ON, we handle S/R rendering inside `drawAiStructures()`.
+        // To preserve original non-AI behavior, we draw them only if AI is not active.
+        if (!this.latestDrawingAnalysis) {
+            const drawZoneLine = (value, color, style = 2) => {
+                const series = this.chart.addLineSeries({
+                    color,
+                    lineWidth: 1,
+                    lineStyle: style,
+                    priceLineVisible: false,
+                    crosshairMarkerVisible: false
+                });
+                const lineData = data.map(c => ({ time: c.time, value }));
+                series.setData(lineData);
+                this.zoneSeriesObjects.push(series);
+            };
 
-        // Support Zone borders (Green dashed)
-        drawZoneLine(suppTop, 'rgba(14, 203, 129, 0.45)', 2);
-        drawZoneLine(suppBottom, 'rgba(14, 203, 129, 0.45)', 2);
-
-        // Resistance Zone borders (Red dashed)
-        drawZoneLine(resTop, 'rgba(246, 70, 93, 0.45)', 2);
-        drawZoneLine(resBottom, 'rgba(246, 70, 93, 0.45)', 2);
-
-        // Demand Zone (Solid Green)
-        drawZoneLine(demandPivot, 'rgba(14, 203, 129, 0.2)', 0);
-
-        // Supply Zone (Solid Red)
-        drawZoneLine(supplyPivot, 'rgba(246, 70, 93, 0.2)', 0);
-
-        // Liquidity zones (Blue dotted)
-        drawZoneLine(liqHigh, 'rgba(59, 130, 246, 0.4)', 3);
-        drawZoneLine(liqLow, 'rgba(59, 130, 246, 0.4)', 3);
+            drawZoneLine(suppTop, 'rgba(14, 203, 129, 0.45)', 2);
+            drawZoneLine(suppBottom, 'rgba(14, 203, 129, 0.45)', 2);
+            drawZoneLine(resTop, 'rgba(246, 70, 93, 0.45)', 2);
+            drawZoneLine(resBottom, 'rgba(246, 70, 93, 0.45)', 2);
+            drawZoneLine(demandPivot, 'rgba(14, 203, 129, 0.2)', 0);
+            drawZoneLine(supplyPivot, 'rgba(246, 70, 93, 0.2)', 0);
+            drawZoneLine(liqHigh, 'rgba(59, 130, 246, 0.4)', 3);
+            drawZoneLine(liqLow, 'rgba(59, 130, 246, 0.4)', 3);
+        }
     }
 
     /**
      * Volume Profile Calculation & Rendering
-     * Splits visible price range into discrete vertical bins and renders histogram on the right sidebar div.
      */
     calculateAndDrawVolumeProfile() {
         const data = this.cachedCandles;
         if (data.length < 10) return;
 
-        // Identify Price boundaries
         let highest = -Infinity;
         let lowest = Infinity;
         data.forEach(c => {
@@ -543,7 +552,6 @@ export class ChartManager {
             if (c.low < lowest) lowest = c.low;
         });
 
-        // Generate 12 discrete price range bins
         const binCount = 12;
         const binSize = (highest - lowest) / binCount;
         const bins = Array.from({ length: binCount }, (_, i) => ({
@@ -552,7 +560,6 @@ export class ChartManager {
             volume: 0
         }));
 
-        // Distribute volume into bins
         data.forEach(c => {
             const mid = (c.high + c.low + c.close) / 3;
             const binIdx = Math.min(binCount - 1, Math.floor((mid - lowest) / (binSize || 1)));
@@ -561,7 +568,6 @@ export class ChartManager {
             }
         });
 
-        // Find Point of Control (POC), High Volume Nodes (HVN), Low Volume Nodes (LVN)
         let maxVol = 0;
         let pocBinIdx = 0;
         bins.forEach((b, i) => {
@@ -573,31 +579,29 @@ export class ChartManager {
 
         const pocPrice = bins[pocBinIdx].low + binSize / 2;
 
-        // Value Area (70% of total volume centered around POC)
         const totalVol = bins.reduce((sum, b) => sum + b.volume, 0);
         const targetValueAreaVol = totalVol * 0.70;
 
         let currentVaVol = bins[pocBinIdx].volume;
         let topIdx = pocBinIdx;
-        let botIdx = pocBinIdx;
+        let bottomIdx = pocBinIdx;
 
-        while (currentVaVol < targetValueAreaVol && (topIdx < binCount - 1 || botIdx > 0)) {
+        while (currentVaVol < targetValueAreaVol && (topIdx < binCount - 1 || bottomIdx > 0)) {
             const topVol = topIdx < binCount - 1 ? bins[topIdx + 1].volume : 0;
-            const botVol = botIdx > 0 ? bins[botIdx - 1].volume : 0;
+            const botVol = bottomIdx > 0 ? bins[bottomIdx - 1].volume : 0;
 
             if (topVol >= botVol) {
                 topIdx++;
                 currentVaVol += topVol;
             } else {
-                botIdx--;
+                bottomIdx--;
                 currentVaVol += botVol;
             }
         }
 
         const vahPrice = bins[topIdx].high;
-        const valPrice = bins[botIdx].low;
+        const valPrice = bins[bottomIdx].low;
 
-        // Render Volume Profile bins onto HTML Panel overlaying beside the chart
         const profileDiv = document.getElementById('volumeProfileBars');
         if (profileDiv) {
             const mapBinHtml = bins.map((bin, i) => {
@@ -608,7 +612,7 @@ export class ChartManager {
                 if (i === pocBinIdx) {
                     bgClass = "bg-red-500/40 border-r-2 border-red-500";
                     textBadge = `<span class="text-[8px] bg-red-600 px-1 py-px rounded font-black text-black absolute left-1">POC</span>`;
-                } else if (i >= botIdx && i <= topIdx) {
+                } else if (i >= bottomIdx && i <= topIdx) {
                     bgClass = "bg-amber-500/20 border-r border-amber-500/40";
                 }
 
@@ -619,15 +623,13 @@ export class ChartManager {
                         <span class="absolute right-1 text-[8px] text-gray-500 font-mono hidden group-hover:block">$${bin.low.toFixed(0)}</span>
                     </div>
                 `;
-            }).reverse().join(''); // Render High prices on top, low on bottom
+            }).reverse().join('');
 
             profileDiv.innerHTML = mapBinHtml;
 
-            // Draw flat line indicators for POC, VAH, VAL
             const pocIndicator = document.getElementById('pocLineIndicator');
             if (pocIndicator) {
                 pocIndicator.classList.remove('hidden');
-                // Calculate percentage height displacement
                 const heightPercent = ((pocPrice - lowest) / (priceRange || 1)) * 100;
                 pocIndicator.style.bottom = `${heightPercent}%`;
             }
@@ -651,7 +653,6 @@ export class ChartManager {
         const patterns = detectPatterns(data);
         const markers = [];
 
-        // Focus on high conviction reversal patterns only for clean visual indicators
         const highConvictionPatterns = [
             'Bullish Engulfing', 'Bearish Engulfing',
             'Morning Star', 'Evening Star',
@@ -661,7 +662,6 @@ export class ChartManager {
         for (let i = 0; i < data.length; i++) {
             const pList = patterns[i];
             if (pList && pList.length > 0) {
-                // Filter the patterns list for high conviction only
                 const filteredPatterns = pList.filter(p => highConvictionPatterns.includes(p));
                 if (filteredPatterns.length === 0) continue;
 
@@ -682,21 +682,280 @@ export class ChartManager {
             }
         }
 
-        // To completely eliminate overlap and clutter, only take the most recent 4 markers
         const cleanMarkers = markers.slice(-4);
-
         this.candleSeries.setMarkers(cleanMarkers);
     }
 
     /**
-     * Start manual drawing modes
+     * Primary control execution: AI ANALYZE structure drawing logic.
+     * Integrates layer management without look-ahead bias.
      */
-    startDrawingMode(mode) {
-        this.drawingMode = mode;
-        this.drawingPoints = [];
-        console.log(`Manual tool activated: ${mode}. Please click on chart to anchor.`);
+    aiAnalyze(rerunAnalysis = true) {
+        if (this.cachedCandles.length === 0) return;
+
+        if (rerunAnalysis || !this.latestDrawingAnalysis) {
+            // Sensitivity settings read from sliders or presets
+            this.latestDrawingAnalysis = this.drawingEngine.analyze(this.cachedCandles, { sensitivity: 3 });
+        }
+
+        // Draw structural layers
+        this.drawAiStructures();
     }
 
+    /**
+     * Coordinates layers rendering onto separate lightweight-charts line series
+     */
+    drawAiStructures() {
+        // Clear previous drawing layers
+        this.clearAiDrawings();
+
+        const data = this.cachedCandles;
+        if (data.length === 0 || !this.latestDrawingAnalysis) return;
+
+        const analysis = this.latestDrawingAnalysis;
+        const markers = [];
+
+        // Helper to draw horizontal level bands
+        const drawHorizontalSegment = (startVal, color, lineStyle = 2, lineWidth = 1.5, labelText = '') => {
+            const series = this.chart.addLineSeries({
+                color,
+                lineWidth,
+                lineStyle,
+                priceLineVisible: false,
+                crosshairMarkerVisible: false
+            });
+            const lineData = data.map(c => ({ time: c.time, value: startVal }));
+            series.setData(lineData);
+            this.aiDrawingSeriesObjects.push(series);
+        };
+
+        // Helper to draw angled line segments (trendlines)
+        const drawAngledSegment = (startIdx, startPrice, endIdx, endPrice, color, lineStyle = 0, lineWidth = 2) => {
+            const series = this.chart.addLineSeries({
+                color,
+                lineWidth,
+                lineStyle,
+                priceLineVisible: false,
+                crosshairMarkerVisible: false
+            });
+
+            // Linear interpolation between startIndex and endIndex
+            const run = endIdx - startIdx;
+            const slope = run !== 0 ? (endPrice - startPrice) / run : 0;
+
+            const lineData = data.map((c, i) => {
+                if (i >= startIdx) {
+                    const price = startPrice + slope * (i - startIdx);
+                    return { time: c.time, value: price };
+                }
+                return null;
+            }).filter(pt => pt !== null);
+
+            series.setData(lineData);
+            this.aiDrawingSeriesObjects.push(series);
+        };
+
+        // 1. S/R Zones Layer
+        if (this.aiDrawSettings.sr && analysis.supportResistance) {
+            analysis.supportResistance.forEach(zone => {
+                const color = zone.type === 'support' ? 'rgba(14, 203, 129, 0.45)' : 'rgba(246, 70, 93, 0.45)';
+                drawHorizontalSegment(zone.price, color, 2, 1.5);
+            });
+        }
+
+        // 2. Swings (HH, HL, LH, LL) Layer
+        if (this.aiDrawSettings.swings && analysis.marketStructure.swings) {
+            analysis.marketStructure.swings.forEach(swing => {
+                const isHigh = swing.type === 'high';
+                markers.push({
+                    time: swing.time,
+                    position: isHigh ? 'aboveBar' : 'belowBar',
+                    color: isHigh ? '#f6465d' : '#0ecb81',
+                    shape: isHigh ? 'arrowDown' : 'arrowUp',
+                    text: swing.label,
+                    size: 1
+                });
+            });
+        }
+
+        // 3. BOS & CHoCH Layer
+        if (this.aiDrawSettings.bos) {
+            // Draw BOS Horizontal breaks
+            if (analysis.marketStructure.bos) {
+                analysis.marketStructure.bos.forEach(b => {
+                    const color = b.type === 'bullish' ? 'rgba(14, 203, 129, 0.7)' : 'rgba(246, 70, 93, 0.7)';
+                    drawAngledSegment(b.levelIndex, b.price, b.index, b.price, color, 1, 1.5);
+                    markers.push({
+                        time: b.time,
+                        position: b.type === 'bullish' ? 'aboveBar' : 'belowBar',
+                        color: b.type === 'bullish' ? '#0ecb81' : '#f6465d',
+                        shape: 'circle',
+                        text: b.label,
+                        size: 1
+                    });
+                });
+            }
+
+            // Draw CHoCH breaks
+            if (analysis.marketStructure.choch) {
+                analysis.marketStructure.choch.forEach(c => {
+                    const color = c.type === 'bullish' ? 'rgba(14, 203, 129, 0.85)' : 'rgba(246, 70, 93, 0.85)';
+                    drawAngledSegment(c.levelIndex, c.price, c.index, c.price, color, 1, 2);
+                    markers.push({
+                        time: c.time,
+                        position: c.type === 'bullish' ? 'aboveBar' : 'belowBar',
+                        color: c.type === 'bullish' ? '#0ecb81' : '#f6465d',
+                        shape: 'circle',
+                        text: c.label,
+                        size: 1
+                    });
+                });
+            }
+        }
+
+        // 4. Trendlines Layer
+        if (this.aiDrawSettings.trendlines && analysis.trendlines) {
+            analysis.trendlines.forEach(trend => {
+                const color = trend.type === 'bullish' ? '#0ecb81' : '#f6465d';
+                drawAngledSegment(trend.startIndex, trend.startPrice, trend.endIndex, trend.endPrice, color, 0, 1.5);
+            });
+        }
+
+        // 5. Channels Layer
+        if (this.aiDrawSettings.channels && analysis.channels) {
+            analysis.channels.forEach(ch => {
+                const color = 'rgba(59, 130, 246, 0.65)';
+                // Draw Upper boundary
+                drawAngledSegment(ch.baseTrendline.startIndex, ch.upperStart, ch.baseTrendline.endIndex, ch.upperEnd, color, 2, 1.5);
+                // Draw Lower boundary
+                drawAngledSegment(ch.baseTrendline.startIndex, ch.lowerStart, ch.baseTrendline.endIndex, ch.lowerEnd, color, 2, 1.5);
+            });
+        }
+
+        // 6. Chart Patterns Layer
+        if (this.aiDrawSettings.patterns && analysis.patterns) {
+            analysis.patterns.forEach(pat => {
+                if (pat.confidence >= 70) {
+                    // Place a marker showing pattern label & confidence
+                    const lastPivot = pat.pivots[pat.pivots.length - 1];
+                    markers.push({
+                        time: lastPivot.time,
+                        position: 'aboveBar',
+                        color: '#f59e0b',
+                        shape: 'square',
+                        text: `${pat.label} (${pat.confidence}% Conf)`,
+                        size: 1.5
+                    });
+
+                    // Draw a quick horizontal line at the breakout price
+                    drawHorizontalSegment(pat.breakoutPrice, 'rgba(245, 158, 11, 0.4)', 2, 1.5);
+                }
+            });
+        }
+
+        // 7. Liquidity Sweep Layer
+        if (this.aiDrawSettings.liquidity && analysis.liquidity) {
+            const liq = analysis.liquidity;
+            // Draw Equal Highs
+            liq.equalHighs.forEach(eqh => {
+                drawHorizontalSegment(eqh.price, 'rgba(59, 130, 246, 0.5)', 2, 1.5);
+                markers.push({
+                    time: eqh.h1.time,
+                    position: 'aboveBar',
+                    color: '#3b82f6',
+                    shape: 'circle',
+                    text: 'EQH',
+                    size: 1
+                });
+            });
+
+            // Draw Equal Lows
+            liq.equalLows.forEach(eql => {
+                drawHorizontalSegment(eql.price, 'rgba(59, 130, 246, 0.5)', 2, 1.5);
+                markers.push({
+                    time: eql.l1.time,
+                    position: 'belowBar',
+                    color: '#3b82f6',
+                    shape: 'circle',
+                    text: 'EQL',
+                    size: 1
+                });
+            });
+
+            // Sweeps
+            liq.sweeps.forEach(sw => {
+                markers.push({
+                    time: sw.time,
+                    position: sw.type === 'bullish_sweep' ? 'belowBar' : 'aboveBar',
+                    color: '#d946ef',
+                    shape: 'square',
+                    text: sw.label,
+                    size: 1
+                });
+            });
+        }
+
+        // 8. FVG (Fair Value Gaps) Layer
+        if (this.aiDrawSettings.fvg && analysis.fvg) {
+            analysis.fvg.forEach(f => {
+                const color = f.type === 'bullish' ? 'rgba(14, 203, 129, 0.15)' : 'rgba(246, 70, 93, 0.15)';
+                // Draw high/low limits representing the FVG band
+                drawHorizontalSegment(f.low, color, 1, 1);
+                drawHorizontalSegment(f.high, color, 1, 1);
+            });
+        }
+
+        // 9. Order Blocks (OB) Layer
+        if (this.aiDrawSettings.ob && analysis.orderBlocks) {
+            analysis.orderBlocks.forEach(ob => {
+                const color = ob.type === 'bullish' ? 'rgba(14, 203, 129, 0.25)' : 'rgba(246, 70, 93, 0.25)';
+                drawHorizontalSegment(ob.low, color, 2, 1);
+                drawHorizontalSegment(ob.high, color, 2, 1);
+            });
+        }
+
+        // 10. Targets Layer
+        if (this.aiDrawSettings.targets && analysis.patterns && analysis.patterns.length > 0) {
+            const pat = analysis.patterns[0]; // Draw targets for top pattern
+            if (pat.targets) {
+                // Entry/breakout line (Amber)
+                drawHorizontalSegment(pat.breakoutPrice, 'rgba(245, 158, 11, 0.7)', 2, 2);
+                // Invalidation/Stop loss line (Red)
+                drawHorizontalSegment(pat.invalidationPrice, 'rgba(239, 68, 68, 0.8)', 2, 2);
+                // Take Profit Targets lines (Green)
+                pat.targets.forEach((tp, i) => {
+                    drawHorizontalSegment(tp, 'rgba(16, 185, 129, 0.8)', 2, 1.5);
+                    markers.push({
+                        time: data[data.length - 1].time,
+                        position: 'aboveBar',
+                        color: '#10b981',
+                        shape: 'circle',
+                        text: `TP${i + 1} ($${tp.toFixed(2)})`,
+                        size: 1
+                    });
+                });
+            }
+        }
+
+        // Apply consolidated markers to candleSeries
+        this.candleSeries.setMarkers(markers);
+    }
+
+    /**
+     * Clears only automatically generated AI drawings from the chart
+     */
+    clearAiDrawings() {
+        this.aiDrawingSeriesObjects.forEach(series => {
+            try {
+                this.chart.removeSeries(series);
+            } catch (err) {}
+        });
+        this.aiDrawingSeriesObjects = [];
+    }
+
+    /**
+     * Clear manual drawings
+     */
     clearDrawings() {
         this.drawings.forEach(d => {
             d.seriesObjects.forEach(obj => {
@@ -727,15 +986,12 @@ export class ChartManager {
 
         // Logic check: do we have enough anchor points?
         if (this.drawingMode === 'horizontal') {
-            // Horizontal lines require only one click
             this.createHorizontalLine(clickedPrice);
             this.drawingMode = null;
         } else if (this.drawingMode === 'vertical') {
-            // Vertical lines require only one click
             this.createVerticalLine(clickedTime);
             this.drawingMode = null;
         } else if (this.drawingMode === 'text') {
-            // Text annotation requires only one click
             this.createTextAnnotation(clickedTime, clickedPrice);
             this.drawingMode = null;
         } else if (this.drawingMode === 'trendline' && this.drawingPoints.length === 2) {
@@ -754,7 +1010,6 @@ export class ChartManager {
     }
 
     createVerticalLine(timeValue) {
-        // Find index of the time in cached candles to draw a steep line through min and max prices
         const minPrice = Math.min(...this.cachedCandles.map(c => c.low));
         const maxPrice = Math.max(...this.cachedCandles.map(c => c.high));
 
@@ -765,7 +1020,6 @@ export class ChartManager {
             priceLineVisible: false
         });
 
-        // Add 2 points closely spaced to render as a vertical segment
         const idx = this.cachedCandles.findIndex(c => c.time === timeValue);
         const lineData = [];
         if (idx !== -1) {
@@ -786,7 +1040,6 @@ export class ChartManager {
     }
 
     createTextAnnotation(timeValue, priceValue) {
-        // Place a custom text note marker at the clicked coordinate
         const textMarker = this.chart.addLineSeries({
             color: '#34d399',
             lineWidth: 0,
@@ -861,7 +1114,6 @@ export class ChartManager {
 
         arrowLine.setData(linePoints);
 
-        // Put an arrow head marker at the end point
         arrowLine.setMarkers([{
             time: pt2.time,
             position: pt2.price > pt1.price ? 'belowBar' : 'aboveBar',
@@ -877,7 +1129,6 @@ export class ChartManager {
     }
 
     createHorizontalLine(priceValue) {
-        // Render a flat support/resistance line across whole time-scale
         const flatLine = this.chart.addLineSeries({
             color: '#38bdf8',
             lineWidth: 2,
@@ -905,7 +1156,6 @@ export class ChartManager {
             priceLineVisible: false
         });
 
-        // Interpolate linear coordinates between pt1 and pt2
         const t1 = typeof pt1.time === 'object' ? pt1.time.timestamp : pt1.time;
         const t2 = typeof pt2.time === 'object' ? pt2.time.timestamp : pt2.time;
 
@@ -913,7 +1163,6 @@ export class ChartManager {
         this.cachedCandles.forEach(c => {
             const ct = typeof c.time === 'object' ? c.time.timestamp : c.time;
             if (ct >= Math.min(t1, t2) && ct <= Math.max(t1, t2)) {
-                // Linear equation: y = y1 + ((x - x1) * (y2 - y1) / (x2 - x1))
                 const slope = (pt2.price - pt1.price) / (t2 - t1);
                 const val = pt1.price + (ct - t1) * slope;
                 linePoints.push({ time: c.time, value: val });
