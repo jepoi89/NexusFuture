@@ -10,9 +10,9 @@ def run_cuj(page):
     page.goto("http://localhost:8000/index.html")
     page.wait_for_timeout(2000)
 
-    # Click on the "Derivatives Intelligence" tab button
-    print("Clicking 'Derivatives Intelligence' tab...")
-    page.locator('button[data-tab="derivatives"]').click()
+    # Click on the "Derivatives Intelligence" sidebar shortcut to open the modal
+    print("Clicking 'Derivatives Intelligence' sidebar tab...")
+    page.locator('button[data-sidebar-tab="derivatives"]').click()
     page.wait_for_timeout(2000)
 
     # Save screenshot of the Derivatives Intelligence tab
@@ -20,8 +20,8 @@ def run_cuj(page):
     print(f"Saving Derivatives Dashboard screenshot to {screenshot_der_path}...")
     page.screenshot(path=screenshot_der_path)
 
-    # Click on the "Market Sentiment Dashboard" tab button
-    print("Clicking 'Market Sentiment Dashboard' tab...")
+    # Since the modal is already open, we can click the tab button directly
+    print("Clicking 'Market Sentiment Dashboard' tab inside the modal...")
     page.locator('button[data-tab="sentiment_dashboard"]').click()
     page.wait_for_timeout(2000)
 

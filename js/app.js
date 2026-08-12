@@ -438,6 +438,46 @@ class AppController {
             });
         }
 
+        const aiAnalyzeBtn = document.getElementById('aiAnalyzeBtn');
+        if (aiAnalyzeBtn) {
+            aiAnalyzeBtn.addEventListener('click', () => {
+                this.chartManager.aiAnalyze(true);
+                // Also trigger running AI explanation and checklist
+                if (this.chartManager.cachedCandles.length > 0) {
+                    this.runAiEvaluation(this.chartManager.cachedCandles);
+                }
+            });
+        }
+
+        const clearAiDrawingsBtn = document.getElementById('clearAiDrawingsBtn');
+        if (clearAiDrawingsBtn) {
+            clearAiDrawingsBtn.addEventListener('click', () => {
+                this.chartManager.clearAiDrawings();
+                this.chartManager.latestDrawingAnalysis = null;
+            });
+        }
+
+        const bindLayerToggle = (elementId, settingKey) => {
+            const el = document.getElementById(elementId);
+            if (el) {
+                el.addEventListener('change', (e) => {
+                    this.chartManager.aiDrawSettings[settingKey] = e.target.checked;
+                    this.chartManager.drawAiStructures();
+                });
+            }
+        };
+
+        bindLayerToggle('toggleAiSwings', 'swings');
+        bindLayerToggle('toggleAiSr', 'sr');
+        bindLayerToggle('toggleAiTrendlines', 'trendlines');
+        bindLayerToggle('toggleAiChannels', 'channels');
+        bindLayerToggle('toggleAiPatterns', 'patterns');
+        bindLayerToggle('toggleAiBos', 'bos');
+        bindLayerToggle('toggleAiLiquidity', 'liquidity');
+        bindLayerToggle('toggleAiFvg', 'fvg');
+        bindLayerToggle('toggleAiOb', 'ob');
+        bindLayerToggle('toggleAiTargets', 'targets');
+
         // Toggle Quick Indicators Overlay buttons
         const indToggles = document.getElementById('indicatorQuickToggles');
         if (indToggles) {

@@ -489,6 +489,64 @@
                         </div>
                     </div>
 
+                    <!-- AI Drawing Layer Control Toolbar -->
+                    <div id="aiDrawingToolbar" class="h-9 border-b border-gray-800 bg-[#12141a] px-3 flex items-center justify-between z-10 text-[10px] text-gray-400 overflow-x-auto whitespace-nowrap scrollbar-none">
+                        <div class="flex items-center space-x-3">
+                            <button id="aiAnalyzeBtn" class="bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-black font-black px-2.5 py-1 rounded transition flex items-center space-x-1 shadow-[0_0_10px_rgba(245,158,11,0.2)]">
+                                <span>🤖 AI ANALYZE</span>
+                            </button>
+                            <div class="h-3 w-px bg-gray-700"></div>
+
+                            <!-- Drawing Layers Checkboxes -->
+                            <div class="flex items-center space-x-2.5">
+                                <label class="flex items-center space-x-1 cursor-pointer hover:text-white transition">
+                                    <input type="checkbox" id="toggleAiSwings" checked class="h-3.5 w-3.5 accent-amber-500 rounded bg-[#181a20] border-gray-700">
+                                    <span>Structure (HH/HL)</span>
+                                </label>
+                                <label class="flex items-center space-x-1 cursor-pointer hover:text-white transition">
+                                    <input type="checkbox" id="toggleAiSr" checked class="h-3.5 w-3.5 accent-amber-500 rounded bg-[#181a20] border-gray-700">
+                                    <span>S/R Zones</span>
+                                </label>
+                                <label class="flex items-center space-x-1 cursor-pointer hover:text-white transition">
+                                    <input type="checkbox" id="toggleAiTrendlines" checked class="h-3.5 w-3.5 accent-amber-500 rounded bg-[#181a20] border-gray-700">
+                                    <span>Trendlines</span>
+                                </label>
+                                <label class="flex items-center space-x-1 cursor-pointer hover:text-white transition">
+                                    <input type="checkbox" id="toggleAiChannels" checked class="h-3.5 w-3.5 accent-amber-500 rounded bg-[#181a20] border-gray-700">
+                                    <span>Channels</span>
+                                </label>
+                                <label class="flex items-center space-x-1 cursor-pointer hover:text-white transition">
+                                    <input type="checkbox" id="toggleAiPatterns" checked class="h-3.5 w-3.5 accent-amber-500 rounded bg-[#181a20] border-gray-700">
+                                    <span>Patterns</span>
+                                </label>
+                                <label class="flex items-center space-x-1 cursor-pointer hover:text-white transition">
+                                    <input type="checkbox" id="toggleAiBos" checked class="h-3.5 w-3.5 accent-amber-500 rounded bg-[#181a20] border-gray-700">
+                                    <span>BOS/CHoCH</span>
+                                </label>
+                                <label class="flex items-center space-x-1 cursor-pointer hover:text-white transition">
+                                    <input type="checkbox" id="toggleAiLiquidity" checked class="h-3.5 w-3.5 accent-amber-500 rounded bg-[#181a20] border-gray-700">
+                                    <span>Liquidity</span>
+                                </label>
+                                <label class="flex items-center space-x-1 cursor-pointer hover:text-white transition">
+                                    <input type="checkbox" id="toggleAiFvg" checked class="h-3.5 w-3.5 accent-amber-500 rounded bg-[#181a20] border-gray-700">
+                                    <span>FVG</span>
+                                </label>
+                                <label class="flex items-center space-x-1 cursor-pointer hover:text-white transition">
+                                    <input type="checkbox" id="toggleAiOb" checked class="h-3.5 w-3.5 accent-amber-500 rounded bg-[#181a20] border-gray-700">
+                                    <span>Order Blocks</span>
+                                </label>
+                                <label class="flex items-center space-x-1 cursor-pointer hover:text-white transition">
+                                    <input type="checkbox" id="toggleAiTargets" checked class="h-3.5 w-3.5 accent-amber-500 rounded bg-[#181a20] border-gray-700">
+                                    <span>Targets/SL</span>
+                                </label>
+                            </div>
+                        </div>
+
+                        <button id="clearAiDrawingsBtn" class="bg-red-950/40 hover:bg-red-950/70 border border-red-500/20 hover:border-red-500/50 text-red-400 hover:text-red-200 font-bold px-2 py-0.5 rounded transition text-[9px] uppercase tracking-wider">
+                            Clear AI Drawings
+                        </button>
+                    </div>
+
                     <!-- Volume Profile & Smart Zone Panels Layout -->
                     <div class="flex-1 w-full h-full relative flex">
 
