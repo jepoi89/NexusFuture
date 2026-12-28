@@ -46,278 +46,187 @@
 <body class="bg-[#0b0e11] text-[#eaecef] font-sans overflow-x-hidden min-h-screen transition-colors duration-200 selection:bg-amber-500/30 selection:text-white">
     <div class="flex flex-col h-screen">
 
-        <!-- TOP TOOLBAR & SYSTEM BAR (Row 1) -->
-        <header class="h-14 border-b border-gray-800 bg-[#181a20] px-4 flex items-center justify-between z-50">
-            <div class="flex items-center space-x-4">
-                <div class="flex items-center space-x-2 cursor-pointer group">
-                    <div class="w-8 h-8 rounded-lg bg-gradient-to-tr from-yellow-500 to-amber-600 flex items-center justify-center font-bold text-black text-lg shadow-[0_0_15px_rgba(245,158,11,0.2)] group-hover:scale-105 transition duration-150">
+        <!-- ROW 1: SLEEK PRO HEADER (h-12) -->
+        <header class="h-12 border-b border-[#232a36] bg-[#11151c] px-3 flex items-center justify-between z-50 flex-shrink-0 gap-2">
+            <div class="flex items-center space-x-2.5 min-w-0">
+                <!-- Brand -->
+                <div class="flex items-center space-x-2 cursor-pointer flex-shrink-0">
+                    <div class="w-7 h-7 rounded-lg bg-gradient-to-tr from-yellow-500 to-amber-500 flex items-center justify-center font-bold text-black text-sm shadow">
                         ⚡
                     </div>
-                    <span class="font-bold text-lg tracking-wider hidden sm:inline-block">NEXUS<span class="text-amber-500 font-black">FUTURES</span><span class="text-[9px] align-super bg-amber-500/10 text-amber-500 px-1 py-0.5 rounded ml-1 border border-amber-500/20">V2 PRO</span></span>
-                </div>
-                
-                <!-- Search Symbol -->
-                <div class="relative">
-                    <span class="absolute inset-y-0 left-0 flex items-center pl-3 pointer-events-none text-gray-400">
-                        <i data-lucide="search" class="w-4 h-4"></i>
-                    </span>
-                    <input type="text" id="symbolSearchInput" placeholder="Search Assets (e.g. BTCUSDT)"
-                           class="w-48 sm:w-64 bg-[#1e2329] border border-gray-700 text-sm rounded px-3 py-1.5 pl-9 text-white placeholder-gray-500 focus:outline-none focus:ring-1 focus:ring-amber-500 focus:border-amber-500 transition duration-150">
-                    <div id="searchResults" class="absolute left-0 right-0 mt-1 bg-[#181a20] border border-gray-700 rounded shadow-2xl hidden max-h-60 overflow-y-auto z-50"></div>
+                    <span class="font-bold text-sm tracking-wider hidden sm:inline-block">NEXUS<span class="text-amber-500 font-black">FUTURES</span></span>
                 </div>
 
-                <!-- Current Pair info tag -->
-                <div class="hidden lg:flex items-center space-x-3 bg-[#1e2329] px-3 py-1.5 rounded text-xs border border-gray-800 shadow-inner">
-                    <span class="font-bold text-sm text-yellow-500" id="currentSymbolTag">BTCUSDT</span>
-                    <span class="font-mono text-gray-300 font-semibold" id="currentPriceTag">---</span>
-                    <span id="currentChangeTag" class="font-medium text-green-500">---</span>
+                <!-- Markets Drawer Toggle -->
+                <button id="toggleMarketsSidebarBtn" title="Toggle Crypto Markets list" class="flex items-center space-x-1 bg-[#171c26] hover:bg-[#1f2633] border border-[#232a36] px-2 py-1 rounded text-[11px] font-bold text-gray-200 transition flex-shrink-0">
+                    <i data-lucide="list" class="w-3.5 h-3.5 text-amber-400"></i>
+                    <span class="hidden md:inline">Markets</span>
+                </button>
+
+                <!-- Active Pair Quick Pill -->
+                <div id="activePairPill" class="flex items-center space-x-2 bg-[#171c26] px-2.5 py-1 rounded text-xs border border-[#232a36] tabular-nums flex-shrink-0 cursor-pointer hover:border-amber-500/40 transition" title="Click to browse Crypto Markets">
+                    <span class="font-black text-xs text-amber-400" id="currentSymbolTag">BTCUSDT</span>
+                    <span class="font-mono text-white font-semibold" id="currentPriceTag">---</span>
+                    <span id="currentChangeTag" class="font-mono font-bold text-[11px] text-gray-400">---</span>
+                </div>
+
+                <!-- Quick Search -->
+                <div class="relative hidden sm:block">
+                    <span class="absolute inset-y-0 left-0 flex items-center pl-2.5 pointer-events-none text-gray-500">
+                        <i data-lucide="search" class="w-3.5 h-3.5"></i>
+                    </span>
+                    <input type="text" id="symbolSearchInput" placeholder="Search 60+ tokens (Alt+S)"
+                           class="w-40 lg:w-56 bg-[#0a0d12] border border-[#232a36] text-xs rounded px-2.5 py-1 pl-8 text-white placeholder-gray-500 focus:outline-none focus:border-amber-500 transition">
+                    <div id="searchResults" class="absolute left-0 right-0 mt-1 bg-[#11151c] border border-[#232a36] rounded-lg shadow-2xl hidden max-h-72 overflow-y-auto z-50"></div>
                 </div>
             </div>
 
-            <!-- Toolbar Actions -->
-            <div class="flex items-center space-x-2 sm:space-x-3">
-                <!-- Timeframe Selectors -->
-                <div class="flex items-center bg-[#1e2329] rounded p-0.5 border border-gray-800" id="timeframeContainer">
-                    <button data-timeframe="1m" class="px-2 py-1 text-xs font-semibold rounded hover:bg-gray-700 hover:text-white transition timeframe-btn">1m</button>
-                    <button data-timeframe="5m" class="px-2 py-1 text-xs font-semibold rounded hover:bg-gray-700 hover:text-white transition timeframe-btn">5m</button>
-                    <button data-timeframe="15m" class="px-2 py-1 text-xs font-semibold rounded bg-amber-500 text-black timeframe-btn">15m</button>
-                    <button data-timeframe="1h" class="px-2 py-1 text-xs font-semibold rounded hover:bg-gray-700 hover:text-white transition timeframe-btn">1H</button>
-                    <button data-timeframe="4h" class="px-2 py-1 text-xs font-semibold rounded hover:bg-gray-700 hover:text-white transition timeframe-btn">4H</button>
-                    <button data-timeframe="1d" class="px-2 py-1 text-xs font-semibold rounded hover:bg-gray-700 hover:text-white transition timeframe-btn">1D</button>
+            <!-- Right Toolbar Controls -->
+            <div class="flex items-center space-x-1.5 sm:space-x-2 flex-shrink-0">
+                <!-- Timeframes -->
+                <div class="flex items-center bg-[#0a0d12] rounded p-0.5 border border-[#232a36]" id="timeframeContainer">
+                    <button data-timeframe="1m" class="px-1.5 py-0.5 text-[11px] font-semibold rounded text-gray-400 hover:bg-gray-800 hover:text-white transition timeframe-btn">1m</button>
+                    <button data-timeframe="5m" class="px-1.5 py-0.5 text-[11px] font-semibold rounded text-gray-400 hover:bg-gray-800 hover:text-white transition timeframe-btn">5m</button>
+                    <button data-timeframe="15m" class="px-1.5 py-0.5 text-[11px] font-bold rounded bg-amber-500 text-black timeframe-btn">15m</button>
+                    <button data-timeframe="1h" class="px-1.5 py-0.5 text-[11px] font-semibold rounded text-gray-400 hover:bg-gray-800 hover:text-white transition timeframe-btn">1H</button>
+                    <button data-timeframe="4h" class="px-1.5 py-0.5 text-[11px] font-semibold rounded text-gray-400 hover:bg-gray-800 hover:text-white transition timeframe-btn">4H</button>
+                    <button data-timeframe="1d" class="px-1.5 py-0.5 text-[11px] font-semibold rounded text-gray-400 hover:bg-gray-800 hover:text-white transition timeframe-btn">1D</button>
                 </div>
 
-                <!-- Workspace View Controls -->
-                <div class="hidden md:flex items-center bg-[#1e2329] rounded p-0.5 border border-gray-800 text-xs text-gray-400" id="workspaceViewSelector">
-                    <button data-layout="compact" class="px-2 py-1 rounded hover:text-white transition whitespace-nowrap">Compact</button>
-                    <button data-layout="standard" class="px-2 py-1 rounded bg-amber-500/10 text-amber-500 font-semibold border border-amber-500/20 whitespace-nowrap">Standard</button>
-                    <button data-layout="pro" class="px-2 py-1 rounded hover:text-white transition whitespace-nowrap">Pro Terminal</button>
+                <!-- Primary AI Coach Button -->
+                <button id="headerOpenCoachBtn" title="Open Personal AI Trading Assistant (Alt+A)" class="flex items-center space-x-1 bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-black font-black text-[11px] px-2.5 py-1 rounded transition shadow">
+                    <i data-lucide="bot" class="w-3.5 h-3.5"></i>
+                    <span class="hidden sm:inline">AI Coach</span>
+                </button>
+
+                <!-- Workspace Layout Switcher -->
+                <div class="hidden xl:flex items-center bg-[#0a0d12] rounded p-0.5 border border-[#232a36] text-[10px] text-gray-400" id="workspaceViewSelector">
+                    <button data-layout="compact" class="px-2 py-0.5 rounded hover:text-white transition whitespace-nowrap">Compact</button>
+                    <button data-layout="standard" class="px-2 py-0.5 rounded bg-amber-500/15 text-amber-400 font-bold border border-amber-500/30 whitespace-nowrap">Standard</button>
+                    <button data-layout="pro" class="px-2 py-0.5 rounded hover:text-white transition whitespace-nowrap">Pro</button>
                 </div>
 
-                <!-- Refresh -->
-                <button id="refreshBtn" title="Refresh data" class="p-2 hover:bg-[#1e2329] rounded transition text-gray-400 hover:text-white">
-                    <i data-lucide="rotate-cw" class="w-4 h-4"></i>
+                <button id="refreshBtn" title="Refresh live data" class="p-1.5 hover:bg-[#171c26] rounded transition text-gray-400 hover:text-white">
+                    <i data-lucide="rotate-cw" class="w-3.5 h-3.5"></i>
                 </button>
-
-                <!-- Alerts Trigger -->
-                <button id="alertsModalTrigger" class="p-2 hover:bg-[#1e2329] rounded transition text-gray-400 hover:text-white relative">
-                    <i data-lucide="bell" class="w-4 h-4"></i>
-                    <span id="alertCountBadge" class="absolute top-1 right-1 w-2 h-2 bg-red-500 rounded-full hidden"></span>
+                <button id="alertsModalTrigger" title="Price & Indicator Alerts" class="p-1.5 hover:bg-[#171c26] rounded transition text-gray-400 hover:text-white relative">
+                    <i data-lucide="bell" class="w-3.5 h-3.5"></i>
+                    <span id="alertCountBadge" class="absolute top-0.5 right-0.5 w-1.5 h-1.5 bg-red-500 rounded-full hidden"></span>
                 </button>
-
-                <!-- Settings -->
-                <button id="settingsBtn" title="Indicators and Toggles" class="p-2 hover:bg-[#1e2329] rounded transition text-gray-400 hover:text-white">
-                    <i data-lucide="settings" class="w-4 h-4"></i>
+                <button id="settingsBtn" title="Indicators & Settings" class="p-1.5 hover:bg-[#171c26] rounded transition text-gray-400 hover:text-white">
+                    <i data-lucide="settings" class="w-3.5 h-3.5"></i>
                 </button>
-
-                <!-- Theme Toggle -->
-                <button id="themeToggleBtn" title="Toggle light/dark mode" class="p-2 hover:bg-[#1e2329] rounded transition text-gray-400 hover:text-white">
-                    <i data-lucide="sun" class="w-4 h-4 block dark:hidden"></i>
-                    <i data-lucide="moon" class="w-4 h-4 hidden dark:block"></i>
+                <button id="themeToggleBtn" title="Toggle light/dark mode" class="p-1.5 hover:bg-[#171c26] rounded transition text-gray-400 hover:text-white">
+                    <i data-lucide="sun" class="w-3.5 h-3.5 block dark:hidden"></i>
+                    <i data-lucide="moon" class="w-3.5 h-3.5 hidden dark:block"></i>
                 </button>
             </div>
         </header>
 
-        <!-- INSTITUTIONAL-GRADE SUMMARY TOP BAR (Row 2) -->
-        <div class="bg-[#12141a] border-b border-gray-800 px-4 py-1.5 flex flex-wrap items-center justify-between text-xs overflow-x-auto whitespace-nowrap scrollbar-none shadow-md">
-            <div class="flex items-center space-x-6">
-                <!-- Asset Tickers -->
-                <div class="flex items-center space-x-4">
-                    <div class="flex items-center space-x-1 border-r border-gray-800 pr-3">
-                        <span class="text-gray-400">24H High:</span>
-                        <span class="font-mono text-gray-200 font-semibold" id="top24hHigh">---</span>
-                    </div>
-                    <div class="flex items-center space-x-1 border-r border-gray-800 pr-3">
-                        <span class="text-gray-400">24H Low:</span>
-                        <span class="font-mono text-gray-200 font-semibold" id="top24hLow">---</span>
-                    </div>
-                    <div class="flex items-center space-x-1 border-r border-gray-800 pr-3">
-                        <span class="text-gray-400">24H Vol:</span>
-                        <span class="font-mono text-gray-200 font-semibold" id="top24hVol">---</span>
-                    </div>
-                    <div class="flex items-center space-x-1 border-r border-gray-800 pr-3">
-                        <span class="text-gray-400">Open Interest:</span>
-                        <span class="font-mono text-amber-500 font-semibold" id="topOpenInterest">---</span>
-                    </div>
-                    <div class="flex items-center space-x-1 border-r border-gray-800 pr-3">
-                        <span class="text-gray-400">Funding Rate:</span>
-                        <span class="font-mono text-green-400 font-semibold" id="topFundingRate">---</span>
-                    </div>
+        <!-- ROW 2: CLEAN LIVE CONTRACT STATS BAR (h-8, verified live metrics only) -->
+        <div class="h-8 bg-[#0a0d12] border-b border-[#232a36] px-3 flex items-center justify-between text-[11px] overflow-x-auto whitespace-nowrap scrollbar-none flex-shrink-0 tabular-nums">
+            <div class="flex items-center space-x-4">
+                <div class="flex items-center space-x-1">
+                    <span class="text-gray-500">24H High</span>
+                    <span class="font-mono text-gray-200 font-semibold" id="top24hHigh">---</span>
                 </div>
-
-                <!-- Global Stats -->
-                <div class="flex items-center space-x-4 border-l border-gray-800 pl-4">
-                    <div class="flex items-center space-x-1">
-                        <span class="text-gray-400">BTC Dom:</span>
-                        <span class="font-mono text-white font-bold" id="globalBtcDom">57.4%</span>
-                    </div>
-                    <div class="flex items-center space-x-1">
-                        <span class="text-gray-400">Total Cap:</span>
-                        <span class="font-mono text-white font-bold" id="globalMarketCap">$3.12T</span>
-                    </div>
-                    <div class="flex items-center space-x-1">
-                        <span class="text-gray-400">Total Vol:</span>
-                        <span class="font-mono text-white font-bold" id="globalMarketVol">$124.8B</span>
-                    </div>
-                    <div class="flex items-center space-x-1">
-                        <span class="text-gray-400">Stable Dom:</span>
-                        <span class="font-mono text-white font-bold" id="globalStableDom">4.1%</span>
-                    </div>
+                <div class="flex items-center space-x-1">
+                    <span class="text-gray-500">24H Low</span>
+                    <span class="font-mono text-gray-200 font-semibold" id="top24hLow">---</span>
+                </div>
+                <div class="flex items-center space-x-1">
+                    <span class="text-gray-500">24H Vol</span>
+                    <span class="font-mono text-gray-200 font-semibold" id="top24hVol">---</span>
+                </div>
+                <div class="h-3 w-px bg-[#232a36]"></div>
+                <div class="flex items-center space-x-1">
+                    <span class="text-gray-500">Open Interest</span>
+                    <span class="font-mono text-amber-400 font-semibold" id="topOpenInterest">---</span>
+                </div>
+                <div class="flex items-center space-x-1">
+                    <span class="text-gray-500">Funding</span>
+                    <span class="font-mono text-gray-300 font-semibold" id="topFundingRate">---</span>
                 </div>
             </div>
 
-            <!-- Server and Live Feeds status -->
-            <div class="flex items-center space-x-3 text-[10px] uppercase font-bold text-gray-400 mt-1 md:mt-0">
-                <div class="flex items-center space-x-1 bg-[#1e2329] px-2 py-0.5 rounded border border-gray-800">
-                    <span class="w-1.5 h-1.5 rounded-full bg-green-500" id="serverConnectionDot"></span>
-                    <span class="text-gray-400 font-semibold" id="serverStatusText">WS CONNECTED</span>
+            <!-- Live Feed Status Pills -->
+            <div class="flex items-center space-x-2 text-[10px] uppercase font-bold">
+                <div class="flex items-center space-x-1.5 bg-[#11151c] px-2 py-0.5 rounded border border-[#232a36]">
+                    <span class="w-1.5 h-1.5 rounded-full bg-amber-500" id="serverConnectionDot"></span>
+                    <span class="text-gray-400" id="serverStatusText">CONNECTING</span>
                 </div>
-                <div class="flex items-center space-x-1 bg-[#1e2329] px-2 py-0.5 rounded border border-gray-800">
-                    <span class="w-1.5 h-1.5 rounded-full bg-green-500" id="liveMarketDot"></span>
-                    <span class="text-gray-400 font-semibold" id="liveMarketStatusText">LIVE FEEDS</span>
+                <div class="flex items-center space-x-1.5 bg-[#11151c] px-2 py-0.5 rounded border border-[#232a36]">
+                    <span class="w-1.5 h-1.5 rounded-full bg-amber-500" id="liveMarketDot"></span>
+                    <span class="text-gray-400" id="liveMarketStatusText">AWAITING FEED</span>
                 </div>
             </div>
         </div>
 
-        <!-- COMPACT RUNNING STATISTICS TICKER (Row 3) -->
-        <div class="bg-[#181a20]/90 border-b border-gray-800 h-6 overflow-hidden flex items-center relative text-[10px] uppercase text-gray-400">
-            <div class="absolute left-0 bottom-0 top-0 bg-[#181a20] px-3 z-20 flex items-center border-r border-gray-800 font-bold text-amber-500 tracking-wider">
-                ⚡ NEXUS INSIGHTS:
-            </div>
-            <div class="marquee-container w-full h-full flex items-center pl-[120px]">
-                <div class="marquee-content whitespace-nowrap animate-marquee flex space-x-10">
-                    <span class="flex items-center"><span class="w-1 h-1 bg-green-500 rounded-full mr-1.5"></span>BTC SHORT LIQUIDATIONS EXCEED $43M</span>
-                    <span class="flex items-center"><span class="w-1 h-1 bg-red-500 rounded-full mr-1.5"></span>SOL FUNDING RATE AT ALL-TIME MONTHLY HIGH (+0.038%)</span>
-                    <span class="flex items-center"><span class="w-1 h-1 bg-green-500 rounded-full mr-1.5"></span>USDT STABLECOIN NET INFLOWS EXCEED $1.2B</span>
-                    <span class="flex items-center"><span class="w-1 h-1 bg-blue-500 rounded-full mr-1.5"></span>CME BITCOIN OPEN INTEREST RISES TO RECORD $21.3B</span>
-                    <span class="flex items-center"><span class="w-1 h-1 bg-green-500 rounded-full mr-1.5"></span>MARKET BREADTH BULLISH WITH 74% ALIGNMENT INDEX</span>
-                    <span class="flex items-center"><span class="w-1 h-1 bg-yellow-500 rounded-full mr-1.5"></span>US FEDERAL RESERVE ECONOMIC ANNOUNCEMENT EXPECTED IN 14H</span>
-                </div>
-            </div>
-        </div>
-
-        <!-- DUAL-BAR AUTO ANALYSIS & EXECUTION SYSTEM -->
-        <div class="bg-[#0b0e11] border-b border-gray-800 px-4 py-2.5 flex flex-col space-y-2 select-none">
-            <!-- Green Bar: Auto Analysis Active -->
-            <div class="bg-gradient-to-r from-emerald-950/20 to-[#10b981]/5 border border-[#10b981]/20 rounded-lg p-3 flex flex-wrap items-center justify-between text-xs text-gray-300">
-                <div class="flex items-center space-x-3">
-                    <div class="w-11 h-11 rounded-xl bg-[#10b981]/15 flex items-center justify-center text-[#10b981] relative">
-                        <span class="absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full bg-[#10b981] animate-ping"></span>
-                        <span class="absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full bg-[#10b981]"></span>
-                        <i data-lucide="radio" class="w-5 h-5"></i>
-                    </div>
-                    <div>
-                        <span class="text-[#10b981] text-[10px] font-black uppercase tracking-wider block">AUTO ANALYSIS ACTIVE</span>
-                        <span class="font-bold text-white text-[13px] block" id="autoAnalysisTask">Mapping market structure</span>
-                        <span class="text-[10px] text-gray-400 block" id="autoAnalysisSub">Trend, S/R, SMC, liquidity and volatility</span>
-                    </div>
-                </div>
-
-                <div class="flex items-center space-x-6 md:space-x-12 mt-2 sm:mt-0">
-                    <div class="border-r border-gray-800/80 pr-4 md:pr-8">
-                        <span class="text-[9px] uppercase tracking-wider text-gray-400 block font-bold">CHART</span>
-                        <span class="font-bold font-mono text-white text-xs block" id="autoAnalysisChart">BTCUSDT • M15</span>
-                    </div>
-                    <div class="border-r border-gray-800/80 pr-4 md:pr-8">
-                        <span class="text-[9px] uppercase tracking-wider text-gray-400 block font-bold">COVERAGE</span>
-                        <span class="font-bold font-mono text-white text-xs block">28 strategies • 5 TF</span>
-                    </div>
-                    <div class="border-r border-gray-800/80 pr-4 md:pr-8">
-                        <span class="text-[9px] uppercase tracking-wider text-gray-400 block font-bold">PATTERNS</span>
-                        <span class="font-bold font-mono text-white text-xs block" id="autoAnalysisPatterns">16 formations</span>
-                    </div>
-                    <div>
-                        <span class="text-[9px] uppercase tracking-wider text-gray-400 block font-bold">LATEST CHECK</span>
-                        <span class="font-bold font-mono text-white text-xs block" id="autoAnalysisTime">12:47:54 AM</span>
-                    </div>
-                </div>
-
-                <div class="flex items-center space-x-3 mt-2 lg:mt-0">
-                    <span class="text-[10px] px-2.5 py-0.5 rounded font-black bg-red-500/10 text-red-500 border border-red-500/20" id="autoAnalysisBadge">M15 SELL • 86</span>
-                    <span class="text-[10px] text-gray-400 flex items-center space-x-1">
-                        <i data-lucide="check-circle" class="w-3.5 h-3.5 text-[#10b981]"></i>
-                        <span>No manual refresh required</span>
-                    </span>
-                </div>
+        <!-- COMPACT SINGLE-ROW SIGNAL & EXECUTION RIBBON -->
+        <div id="compactSignalBar" class="bg-[#0e1218] border-b border-[#232a36] px-3 py-1.5 flex items-center justify-between gap-2 text-[11px] flex-shrink-0 overflow-x-auto whitespace-nowrap scrollbar-none select-none">
+            <!-- Left: Live analysis status badge -->
+            <div class="flex items-center space-x-2.5 flex-shrink-0">
+                <span class="w-2 h-2 rounded-full bg-[#10b981] animate-pulse"></span>
+                <span class="font-mono font-bold text-gray-200" id="autoAnalysisChart">BTCUSDT • 15M</span>
+                <span class="text-[10px] px-2 py-0.5 rounded font-black bg-amber-500/15 text-amber-400 border border-amber-500/25" id="autoAnalysisBadge">AWAITING</span>
+                <span class="hidden lg:inline text-[10px] text-gray-500 font-mono" id="autoAnalysisPatterns">--</span>
+                <span class="hidden xl:inline text-[10px] text-gray-500 font-mono" id="autoAnalysisTime">--:--:--</span>
             </div>
 
-            <!-- Red/Green Bar: Action Required Execution Deck -->
-            <div id="executionActionDeck" class="bg-gradient-to-r from-red-950/20 to-red-500/5 border border-red-500/20 rounded-lg p-3 flex flex-wrap items-center justify-between text-xs text-gray-300 transition duration-300">
-                <div class="flex items-center space-x-3">
-                    <div class="w-11 h-11 rounded-xl bg-red-500/15 flex items-center justify-center text-red-500" id="executionIconContainer">
-                        <i data-lucide="trending-down" class="w-5 h-5" id="executionIcon"></i>
-                    </div>
-                    <div>
-                        <span class="text-red-500 text-[10px] font-black uppercase tracking-wider block" id="executionActionLabel">ACTION REQUIRED</span>
-                        <span class="font-bold text-white text-[13px] block" id="executionTitle">TAKE SELL SIGNAL</span>
-                        <span class="text-[10px] text-gray-400 block" id="executionSubtext">BTCUSDT • M15 • STANDARD • score 86</span>
-                    </div>
+            <!-- Right: Execution Action Deck (compact inline) -->
+            <div id="executionActionDeck" class="flex items-center space-x-3 bg-[#171c26] border border-[#232a36] rounded px-2.5 py-1 flex-shrink-0">
+                <div id="executionIconContainer" class="w-6 h-6 rounded bg-amber-500/15 flex items-center justify-center text-amber-400 flex-shrink-0">
+                    <i data-lucide="activity" class="w-3.5 h-3.5" id="executionIcon"></i>
                 </div>
-
-                <div class="flex items-center space-x-6 md:space-x-12 mt-2 sm:mt-0">
-                    <div class="border-r border-gray-800/80 pr-4 md:pr-8">
-                        <span class="text-[9px] uppercase tracking-wider text-gray-400 block font-bold" id="executionEntryZoneLabel">SELL ENTRY ZONE</span>
-                        <span class="font-bold font-mono text-white text-xs block" id="executionEntryRange">96,120.00 - 96,240.00</span>
-                        <span class="text-[10px] text-gray-400 block font-mono" id="executionLivePrice">Live 96,180.50</span>
-                    </div>
-                    <div>
-                        <span class="text-[9px] uppercase tracking-wider text-gray-400 block font-bold">DECIDE NOW</span>
-                        <span class="font-bold text-amber-500 text-xs block" id="executionDecideTitle">ENTRY TOUCHED • decide before this candle closes</span>
-                        <span class="text-[10px] text-gray-400 block" id="executionExpiry">Automatic expiry: Jul 23, 2026, 01:00 AM</span>
-                    </div>
+                <div class="flex items-center space-x-2">
+                    <span class="text-[9px] font-black uppercase tracking-wider text-amber-400" id="executionActionLabel">SCANNING</span>
+                    <span class="font-bold text-white text-[11px]" id="executionTitle">AWAITING SETUP</span>
+                    <span class="hidden md:inline text-[10px] text-gray-400 font-mono" id="executionSubtext">--</span>
                 </div>
-
-                <div class="flex flex-col items-center lg:items-end space-y-2 mt-2 lg:mt-0">
-                    <!-- Dynamic Candle Countdown Timer -->
-                    <div id="executionCountdownContainer" class="flex flex-col items-center lg:items-end space-y-0.5 text-center lg:text-right text-xs">
-                        <div class="flex items-center space-x-1 text-gray-400">
-                            <span id="executionTimerIcon" class="text-amber-500">⏱</span>
-                            <span id="executionTimerLabel" class="text-[10px] uppercase tracking-wider font-bold">Candle Closes In</span>
-                        </div>
-                        <div id="executionCountdownTimer" class="font-mono font-bold text-base tracking-widest text-white leading-none">
-                            --:--
-                        </div>
-                        <div class="flex items-center space-x-1.5 font-mono text-[10px] text-gray-400">
-                            <span id="executionProgressBar" class="text-amber-500">░░░░░░░░░░</span>
-                            <span id="executionProgressPercent" class="font-bold">0%</span>
-                        </div>
-                        <div id="executionConfirmationStatus" class="flex items-center space-x-1 text-[9px] mt-0.5">
-                            <span id="executionStatusBadge" class="bg-blue-500/10 text-blue-400 border border-blue-500/20 px-1.5 py-0.5 rounded font-black uppercase tracking-wider">
-                                ⏳ Awaiting Candle Confirmation
-                            </span>
-                        </div>
-                    </div>
-
-                    <div class="flex items-center space-x-2">
-                        <button id="executionWhyBtn" title="Explain why the AI generated this signal." class="bg-blue-600 hover:bg-blue-500 text-white font-bold px-3 py-1.5 rounded transition text-xs flex items-center space-x-1">
-                            <i data-lucide="info" class="w-3.5 h-3.5"></i>
-                            <span>WHY</span>
-                        </button>
-                        <button id="executionTakeBtn" class="bg-red-500 hover:bg-red-400 text-white font-bold px-4 py-1.5 rounded transition text-xs flex items-center space-x-1">
-                            <i data-lucide="check" class="w-3.5 h-3.5"></i>
-                            <span id="executionTakeBtnText">TAKE SELL</span>
-                        </button>
-                        <button id="executionIgnoreBtn" class="bg-gray-800 hover:bg-gray-700 text-gray-300 font-bold px-3 py-1.5 rounded transition text-xs border border-gray-700 flex items-center space-x-1">
-                            <i data-lucide="x" class="w-3.5 h-3.5"></i>
-                            <span>Ignore</span>
-                        </button>
-                    </div>
+                <div class="hidden sm:flex items-center space-x-2 border-l border-[#232a36] pl-2.5 font-mono text-[10px]">
+                    <span class="text-gray-500 uppercase" id="executionEntryZoneLabel">Entry</span>
+                    <span class="text-white font-bold" id="executionEntryRange">--</span>
+                    <span class="text-gray-400 hidden lg:inline" id="executionLivePrice">--</span>
                 </div>
+                <div class="flex items-center space-x-1.5 border-l border-[#232a36] pl-2.5 font-mono text-[10px]">
+                    <span id="executionTimerIcon" class="text-amber-500">⏱</span>
+                    <span id="executionCountdownTimer" class="font-bold text-white tabular-nums">--:--</span>
+                    <span id="executionProgressPercent" class="text-gray-500 hidden xl:inline">0%</span>
+                    <span id="executionStatusBadge" class="hidden xl:inline bg-blue-500/10 text-blue-400 border border-blue-500/20 px-1.5 py-0.5 rounded font-black uppercase text-[9px]">WAIT</span>
+                </div>
+                <div class="flex items-center space-x-1">
+                    <button id="executionWhyBtn" title="Explain why the AI generated this signal" class="bg-blue-600/90 hover:bg-blue-500 text-white font-bold px-2 py-0.5 rounded transition text-[10px]">WHY</button>
+                    <button id="executionTakeBtn" class="bg-amber-500 hover:bg-amber-400 text-black font-black px-2.5 py-0.5 rounded transition text-[10px]">
+                        <span id="executionTakeBtnText">LOG</span>
+                    </button>
+                    <button id="executionIgnoreBtn" title="Hide deck" class="bg-gray-800 hover:bg-gray-700 text-gray-400 hover:text-white px-1.5 py-0.5 rounded transition text-[10px] border border-gray-700">✕</button>
+                </div>
+                <!-- Hidden legacy spans retained for JS compatibility -->
+                <span id="executionDecideTitle" class="hidden"></span>
+                <span id="executionExpiry" class="hidden"></span>
+                <span id="executionTimerLabel" class="hidden"></span>
+                <span id="executionProgressBar" class="hidden"></span>
             </div>
         </div>
 
-        <!-- MAIN WORKSPACE -->
-        <div id="terminalWorkspace" class="flex-1 flex overflow-hidden relative">
+        <!-- MAIN 3-PANE WORKSPACE -->
+        <div id="terminalWorkspace" class="flex-1 flex overflow-hidden relative min-h-0">
             
-            <!-- NEW LEFT SIDE NAVIGATION MENU -->
-            <div id="leftAnalysisSideMenu" class="w-16 bg-[#12141a] border-r border-gray-800 flex flex-col items-center py-4 flex-shrink-0 z-30">
-                <!-- Golden glowing brain button at the top -->
-                <div class="w-full flex justify-center pb-3 border-b border-gray-800/60 mb-2">
-                    <button id="openAnalysisHubBtn" class="w-11 h-11 bg-gradient-to-tr from-amber-500 to-amber-600 rounded-lg text-black flex flex-col items-center justify-center transition duration-150 hover:scale-105 shadow-[0_0_15px_rgba(245,158,11,0.3)] relative group">
-                        <i data-lucide="brain" class="w-5 h-5"></i>
-                        <span class="text-[8px] font-black uppercase tracking-tight leading-none mt-0.5">INTEL</span>
-                        <!-- Tooltip -->
-                        <span class="absolute left-16 bg-[#181a20] border border-gray-800 text-amber-500 font-bold text-xs px-2.5 py-1.5 rounded-md shadow-2xl whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none z-[110]">
+            <!-- FAR-LEFT SLIM ICON RAIL -->
+            <div id="leftAnalysisSideMenu" class="w-14 bg-[#11151c] border-r border-[#232a36] flex flex-col items-center py-2.5 flex-shrink-0 z-30">
+                <div class="w-full flex flex-col items-center space-y-2 pb-2.5 border-b border-[#232a36] mb-2">
+                    <button id="openAnalysisHubBtn" class="w-10 h-10 bg-gradient-to-tr from-amber-500 to-amber-600 rounded-lg text-black flex flex-col items-center justify-center transition hover:scale-105 shadow relative group">
+                        <i data-lucide="brain" class="w-4 h-4"></i>
+                        <span class="text-[7px] font-black uppercase tracking-tight leading-none mt-0.5">INTEL</span>
+                        <span class="absolute left-14 bg-[#171c26] border border-[#232a36] text-amber-400 font-bold text-xs px-2.5 py-1.5 rounded-md shadow-2xl whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none z-[110]">
                             Open AI Analysis Hub
+                        </span>
+                    </button>
+                    <button id="openAssistantDrawerBtn" class="w-11 h-11 bg-gradient-to-tr from-emerald-500 to-teal-500 rounded-lg text-black flex flex-col items-center justify-center transition duration-150 hover:scale-105 shadow-[0_0_15px_rgba(16,185,129,0.25)] relative group">
+                        <i data-lucide="bot" class="w-5 h-5"></i>
+                        <span class="text-[8px] font-black uppercase tracking-tight leading-none mt-0.5">COACH</span>
+                        <span class="absolute left-16 bg-[#181a20] border border-gray-800 text-emerald-400 font-bold text-xs px-2.5 py-1.5 rounded-md shadow-2xl whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none z-[110]">
+                            Personal AI Assistant (Alt+A)
                         </span>
                     </button>
                 </div>
@@ -442,18 +351,73 @@
                     </button>
 
                     <!-- 14. Trade Checklist -->
-                    <button class="left-analysis-tab-btn w-11 h-11 flex flex-col items-center justify-center rounded-lg text-gray-400 hover:text-amber-500 hover:bg-gray-800/50 transition duration-150 relative group" data-sidebar-tab="trade_checklist">
+                    <button class="left-analysis-tab-btn w-10 h-10 flex flex-col items-center justify-center rounded-lg text-gray-400 hover:text-amber-500 hover:bg-gray-800/50 transition duration-150 relative group" data-sidebar-tab="trade_checklist">
                         <i data-lucide="check-square" class="w-4 h-4"></i>
                         <span class="text-[8px] font-bold mt-1 scale-90 tracking-tighter">Check</span>
-                        <span class="absolute left-16 bg-[#181a20] border border-gray-800 text-white text-xs px-2.5 py-1.5 rounded-md shadow-2xl whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none z-[110]">
+                        <span class="absolute left-14 bg-[#171c26] border border-[#232a36] text-white text-xs px-2.5 py-1.5 rounded-md shadow-2xl whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none z-[110]">
                             Rule-Based Trade Checklist
                         </span>
                     </button>
                 </div>
             </div>
 
-            <!-- LEFT COLUMN (PRIMARY - 70% width) -->
-            <div id="workspaceLeftColumn" class="h-full flex flex-col flex-1 min-w-0 bg-[#0b0e11] relative" style="width: 70%;">
+            <!-- PANE 1: DEDICATED CRYPTO MARKETS / TRADEABLE TOKENS PANEL -->
+            <aside id="marketsSidebar" class="w-[260px] flex-shrink-0 bg-[#11151c] border-r border-[#232a36] flex flex-col min-h-0 overflow-hidden z-20">
+                <!-- Header -->
+                <div class="px-3 py-2 border-b border-[#232a36] flex items-center justify-between flex-shrink-0 bg-[#0e1218]">
+                    <div class="flex items-center space-x-1.5">
+                        <span class="font-black text-[11px] uppercase tracking-wider text-white">Crypto Markets</span>
+                        <span id="marketsCountBadge" class="text-[9px] font-mono font-bold px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-400 border border-amber-500/25">69</span>
+                    </div>
+                    <button id="marketsRefreshBtn" title="Refresh live market prices" class="p-1 rounded hover:bg-[#171c26] text-gray-400 hover:text-amber-400 transition">
+                        <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+                    </button>
+                </div>
+
+                <!-- Quick-Pin Majors Bar -->
+                <div id="marketsQuickPins" class="px-2 py-1.5 border-b border-[#232a36] flex items-center gap-1 overflow-x-auto scrollbar-none flex-shrink-0 bg-[#0a0d12]/60">
+                    <!-- Populated dynamically by app.js -->
+                </div>
+
+                <!-- Search Input -->
+                <div class="px-2.5 py-2 border-b border-[#232a36] flex-shrink-0">
+                    <div class="relative">
+                        <i data-lucide="search" class="w-3.5 h-3.5 text-gray-500 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+                        <input id="marketsSearchInput" type="text" placeholder="Filter tokens (BTC, Solana...)"
+                               class="w-full bg-[#0a0d12] border border-[#232a36] rounded px-2.5 py-1.5 pl-8 text-[11px] text-white placeholder-gray-500 focus:outline-none focus:border-amber-500 transition">
+                    </div>
+                </div>
+
+                <!-- Category Filter Pills -->
+                <div id="marketsCategoryTabs" class="px-2 py-1.5 border-b border-[#232a36] flex items-center gap-1 overflow-x-auto scrollbar-none flex-shrink-0">
+                    <!-- Populated dynamically by app.js -->
+                </div>
+
+                <!-- Sort & Feed Status Row -->
+                <div class="px-2.5 py-1.5 border-b border-[#232a36] flex items-center justify-between text-[10px] text-gray-400 flex-shrink-0 bg-[#0e1218]/60">
+                    <div class="flex items-center space-x-1">
+                        <span>Sort:</span>
+                        <select id="watchlistSortSelect" class="bg-[#0a0d12] border border-[#232a36] rounded px-1.5 py-0.5 text-white font-semibold cursor-pointer outline-none focus:border-amber-500">
+                            <option value="volume">24H Volume</option>
+                            <option value="change">24H Change %</option>
+                            <option value="volatility">Volatility</option>
+                            <option value="alphabetical">A – Z</option>
+                        </select>
+                    </div>
+                    <button id="toggleFavoritesFilterBtn" title="Show Favorites Only" class="p-1 rounded hover:bg-[#171c26] text-gray-400 hover:text-yellow-400 transition">
+                        <i data-lucide="star" class="w-3.5 h-3.5"></i>
+                    </button>
+                </div>
+                <div id="marketsFeedStatus" class="px-2.5 py-1 border-b border-[#232a36] text-[10px] text-gray-500 bg-[#0a0d12] flex items-center justify-between hidden flex-shrink-0"></div>
+
+                <!-- Scrollable Token List -->
+                <div id="watchlistContainer" class="flex-1 overflow-y-auto scrollbar-thin min-h-0">
+                    <!-- Populated dynamically by app.js from TOKEN_CATALOG -->
+                </div>
+            </aside>
+
+            <!-- PANE 2: PRIMARY CHART COLUMN -->
+            <div id="workspaceLeftColumn" class="h-full flex flex-col flex-1 min-w-0 bg-[#0a0d12] relative">
                 
                 <!-- Expanded Chart Area Container with Floating Toolbar and Floating AI Recommendation Card -->
                 <div id="chartContainer" class="flex-1 relative min-h-[350px] flex flex-col bg-[#181a20]">
@@ -474,6 +438,8 @@
                                 <button data-ind="ema200" class="quick-ind-btn px-1.5 py-0.5 rounded border border-gray-700 text-gray-400 hover:text-white transition text-[10px]">EMA 200</button>
                                 <button data-ind="bb" class="quick-ind-btn px-1.5 py-0.5 rounded border border-gray-700 text-gray-400 hover:text-white transition text-[10px]">BB</button>
                                 <button data-ind="supertrend" class="quick-ind-btn px-1.5 py-0.5 rounded border border-gray-700 text-gray-400 hover:text-white transition text-[10px]">SuperTrend</button>
+                                <button data-ind="vwapBands" class="quick-ind-btn px-1.5 py-0.5 rounded border border-gray-700 text-gray-400 hover:text-white transition text-[10px]">VWAP ±σ</button>
+                                <button data-ind="ttmSqueeze" class="quick-ind-btn px-1.5 py-0.5 rounded border border-gray-700 text-gray-400 hover:text-white transition text-[10px]">Squeeze</button>
                                 <button id="customIndicatorModalBtn" class="px-1.5 py-0.5 rounded border border-dashed border-gray-600 text-gray-400 hover:border-gray-400 hover:text-white transition text-[10px]">+ Indicators</button>
                             </div>
                         </div>
@@ -603,10 +569,10 @@
                         <span class="font-bold mr-1">⚡ Pattern Spotted:</span> <span id="patternBubbleText">Hammer</span>
                     </div>
 
-                    <!-- Connection status indicator -->
-                    <div class="absolute bottom-2 left-2 z-10 flex items-center space-x-1 text-[10px] bg-[#181a20]/90 backdrop-blur px-2 py-0.5 rounded border border-gray-800">
-                        <span class="w-1.5 h-1.5 rounded-full bg-green-500 animate-pulse" id="connectionStatusDot"></span>
-                        <span class="text-gray-400" id="connectionStatusText">Live Feed Connected</span>
+                    <!-- Connection status indicator (truthful initial amber state) -->
+                    <div class="absolute bottom-2 left-2 z-10 flex items-center space-x-1.5 text-[10px] bg-[#11151c]/90 backdrop-blur px-2 py-0.5 rounded border border-[#232a36]">
+                        <span class="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse" id="connectionStatusDot"></span>
+                        <span class="text-gray-300" id="connectionStatusText">Connecting to Futures WS...</span>
                     </div>
                 </div>
 
@@ -1914,223 +1880,201 @@
             <!-- DRAGGABLE WORKSPACE SPLITTER RESIZER -->
             <div id="workspaceResizer" class="hidden md:block"></div>
 
-            <!-- RIGHT COLUMN (SECONDARY - 30% width, Stacked Collapsible Cards, Vertically Scrollable) -->
-            <aside id="workspaceRightColumn" class="border-l border-gray-800 bg-[#0b0e11] flex flex-col flex-shrink-0 overflow-y-auto scrollbar-thin" style="width: 30%;">
+            <!-- PANE 3: CLEAN TABBED RIGHT WORKSPACE (Signal & Plan | Intel & MTF | AI Coach) -->
+            <aside id="workspaceRightColumn" class="border-l border-[#232a36] bg-[#11151c] flex flex-col flex-shrink-0 min-h-0 overflow-hidden" style="width: 330px;">
 
-                <!-- RIGHT CARD 1: Asset Watchlist (Scrollable, collapsible) -->
-                <div class="border-b border-gray-800 bg-[#181a20]">
-                    <div class="p-3 bg-[#12141a]/95 border-b border-gray-800 flex items-center justify-between">
-                        <span class="font-extrabold text-[10px] tracking-widest text-amber-500 uppercase">⚡ Asset Watchlist</span>
-                        <button class="toggle-card-btn text-gray-400 hover:text-white transition" data-card="watchlistCardContent">
-                            <i data-lucide="chevron-up" class="w-4 h-4"></i>
-                        </button>
-                    </div>
-                    <div id="watchlistCardContent" class="flex flex-col max-h-[350px] overflow-hidden transition-all duration-300">
-                        <div class="p-3 border-b border-gray-800 flex items-center justify-between gap-1.5 flex-shrink-0 bg-[#1e2329]/30">
-                            <div class="flex items-center space-x-1 text-[10px] text-gray-400">
-                                <span>Sort:</span>
-                                <select id="watchlistSortSelect" class="bg-[#181a20] border border-gray-800 rounded px-1.5 py-0.5 text-white font-semibold cursor-pointer outline-none focus:border-amber-500">
-                                    <option value="volume">Volume (24H)</option>
-                                    <option value="volatility">Volatility</option>
-                                    <option value="ai_score">AI Analyst Score</option>
-                                    <option value="bull_prob">Bullish Prob %</option>
-                                    <option value="market_cap">Market Cap</option>
-                                    <option value="alphabetical">Alphabetical</option>
-                                </select>
-                            </div>
-                            <button id="toggleFavoritesFilterBtn" title="Show Favorites Only" class="p-1 rounded hover:bg-gray-800 text-gray-400 hover:text-yellow-500 transition">
-                                <i data-lucide="star" class="w-4 h-4"></i>
-                            </button>
-                        </div>
-                        <div id="watchlistContainer" class="flex-1 overflow-y-auto scrollbar-thin max-h-[290px]">
-                            <div class="flex items-center justify-center h-40 text-gray-500 text-xs">
-                                <div class="text-center">
-                                    <div class="animate-spin rounded-full h-5 w-5 border-b-2 border-amber-500 mx-auto mb-2"></div>
-                                    Loading tickers...
-                                </div>
-                            </div>
-                        </div>
-                    </div>
+                <!-- Sticky Segmented Tab Bar -->
+                <div id="rightPanelTabs" class="grid grid-cols-3 border-b border-[#232a36] bg-[#0e1218] flex-shrink-0">
+                    <button class="right-panel-tab-btn active py-2.5 text-[11px] font-bold border-b-2 border-amber-500 text-amber-400" data-right-tab="signal">Signal &amp; Plan</button>
+                    <button class="right-panel-tab-btn py-2.5 text-[11px] font-bold border-b-2 border-transparent text-gray-400 hover:text-white" data-right-tab="intel">Intel &amp; MTF</button>
+                    <button class="right-panel-tab-btn py-2.5 text-[11px] font-bold border-b-2 border-transparent text-gray-400 hover:text-white" data-right-tab="coach">AI Coach</button>
                 </div>
 
-                <!-- RIGHT CARD 2: AI analyst decision gauge -->
-                <div class="border-b border-gray-800 bg-[#181a20]">
-                    <div class="p-3 bg-[#12141a]/95 border-b border-gray-800 flex items-center justify-between">
-                        <span class="font-extrabold text-[10px] tracking-widest text-amber-500 uppercase">📊 AI Analyst & Expected Move</span>
+                <!-- Scrollable Tab Body -->
+                <div class="flex-1 overflow-y-auto scrollbar-thin min-h-0">
+
+                <!-- TAB 1: SIGNAL & PLAN (default visible) -->
+                <div id="rightTabSignal">
+                <!-- AI Analyst Decision Gauge -->
+                <div class="border-b border-[#232a36] bg-[#11151c]">
+                    <div class="px-3 py-2 bg-[#0e1218]/80 border-b border-[#232a36] flex items-center justify-between">
+                        <span class="font-extrabold text-[10px] tracking-widest text-amber-400 uppercase">📊 AI Analyst &amp; Expected Move</span>
                         <button class="toggle-card-btn text-gray-400 hover:text-white transition" data-card="aiAnalystContent">
-                            <i data-lucide="chevron-up" class="w-4 h-4"></i>
+                            <i data-lucide="chevron-up" class="w-3.5 h-3.5"></i>
                         </button>
                     </div>
                     <div id="aiAnalystContent" class="transition-all duration-300">
-                        <div class="p-4 flex flex-col items-center border-b border-gray-800/80 bg-[#1e2329]/15">
-                            <!-- Gauge Canvas Container -->
-                            <div class="relative w-44 h-24 mb-2">
+                        <div class="p-3 flex flex-col items-center border-b border-[#232a36] bg-[#0a0d12]/40">
+                            <div class="relative w-40 h-20 mb-1">
                                 <canvas id="aiGaugeCanvas"></canvas>
                                 <div class="absolute inset-x-0 bottom-0 flex flex-col items-center justify-center">
-                                    <span class="text-3xl font-extrabold" id="gaugeScore">0</span>
-                                    <span class="text-[10px] uppercase text-gray-400 tracking-widest font-bold" id="gaugeScoreText">NEUTRAL</span>
+                                    <span class="text-2xl font-extrabold tabular-nums" id="gaugeScore">0</span>
+                                    <span class="text-[9px] uppercase text-gray-400 tracking-widest font-bold" id="gaugeScoreText">NEUTRAL</span>
                                 </div>
                             </div>
                         </div>
-                        <!-- Section 2: Recommendation Level Card -->
-                        <div class="p-3 border-b border-gray-800">
-                            <div class="p-3 rounded-lg border flex items-center justify-between transition duration-300 space-x-2 bg-[#1e2329]/30 border-gray-800" id="aiRecCard">
-                                <div class="w-11 h-11 rounded-xl bg-gray-800/40 flex items-center justify-center flex-shrink-0" id="aiRecIconContainer">
-                                    <svg id="aiRecIcon" class="w-6 h-6 text-gray-400" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                        <div class="p-3 border-b border-[#232a36]">
+                            <div class="p-2.5 rounded-lg border flex items-center justify-between transition duration-300 space-x-2 bg-[#171c26] border-[#232a36]" id="aiRecCard">
+                                <div class="w-10 h-10 rounded-lg bg-gray-800/60 flex items-center justify-center flex-shrink-0" id="aiRecIconContainer">
+                                    <svg id="aiRecIcon" class="w-5 h-5 text-gray-400" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
                                         <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
                                     </svg>
                                 </div>
                                 <div class="flex-1 min-w-0">
-                                    <span class="text-[9px] uppercase tracking-wider font-bold text-gray-400 block">STRATEGY-VERIFIED SIGNAL</span>
-                                    <span class="text-[13px] font-black tracking-wide uppercase truncate block text-white" id="aiRecText">HOLD / NEUTRAL</span>
-                                    <span class="text-[10px] text-gray-400 block truncate" id="aiRecDesc">Awaiting strong trend alignment...</span>
+                                    <span class="text-[8px] uppercase tracking-wider font-bold text-gray-400 block">VERIFIED CLOSED-CANDLE SIGNAL</span>
+                                    <span class="text-xs font-black tracking-wide uppercase truncate block text-white" id="aiRecText">AWAITING FEED</span>
+                                    <span class="text-[10px] text-gray-400 block truncate" id="aiRecDesc">Connecting to live Binance Futures...</span>
                                 </div>
-                                <div class="relative w-14 h-14 flex items-center justify-center flex-shrink-0">
+                                <div class="relative w-12 h-12 flex items-center justify-center flex-shrink-0">
                                     <svg class="w-full h-full transform -rotate-90" viewBox="0 0 36 36">
                                         <path class="text-gray-800" stroke-width="3" stroke="currentColor" fill="none" d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" />
                                         <path id="aiRecCircleProgress" class="text-gray-500 transition-all duration-500" stroke-dasharray="0, 100" stroke-width="3.2" stroke-linecap="round" stroke="currentColor" fill="none" d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" />
                                     </svg>
                                     <div class="absolute inset-0 flex flex-col items-center justify-center text-center">
-                                        <span class="text-xs font-black text-white leading-none" id="aiRecCircleScore">--</span>
-                                        <span class="text-[7px] uppercase font-bold text-gray-400 mt-0.5">SCORE</span>
+                                        <span class="text-[11px] font-black text-white leading-none tabular-nums" id="aiRecCircleScore">--</span>
+                                        <span class="text-[6px] uppercase font-bold text-gray-400 mt-0.5">SCORE</span>
                                     </div>
                                 </div>
                             </div>
                         </div>
-                        <!-- Section 3: Expected Move Metrics -->
-                        <div class="p-4 bg-[#14161c]">
-                            <h4 class="text-xs font-bold text-gray-400 uppercase tracking-wider mb-2.5">Expected Move Analytics</h4>
+                        <div class="p-3 bg-[#0e1218]/60">
                             <div class="grid grid-cols-3 gap-2 text-center text-[10px]">
-                                <div class="bg-[#1e2329] p-2 rounded border border-gray-800/60">
-                                    <span class="text-gray-400 block mb-0.5">EST PRICE</span>
-                                    <span class="font-bold text-white font-mono" id="expPriceMove">---</span>
+                                <div class="bg-[#171c26] p-1.5 rounded border border-[#232a36]">
+                                    <span class="text-gray-500 block text-[9px]">EST MOVE</span>
+                                    <span class="font-bold text-white font-mono tabular-nums" id="expPriceMove">---</span>
                                 </div>
-                                <div class="bg-[#1e2329] p-2 rounded border border-gray-800/60">
-                                    <span class="text-gray-400 block mb-0.5">VOLATILITY</span>
-                                    <span class="font-bold text-amber-500 font-mono" id="expVolatility">---</span>
+                                <div class="bg-[#171c26] p-1.5 rounded border border-[#232a36]">
+                                    <span class="text-gray-500 block text-[9px]">VOLATILITY</span>
+                                    <span class="font-bold text-amber-400 font-mono" id="expVolatility">---</span>
                                 </div>
-                                <div class="bg-[#1e2329] p-2 rounded border border-gray-800/60">
-                                    <span class="text-gray-400 block mb-0.5">DURATION</span>
+                                <div class="bg-[#171c26] p-1.5 rounded border border-[#232a36]">
+                                    <span class="text-gray-500 block text-[9px]">HORIZON</span>
                                     <span class="font-bold text-white" id="expDuration">---</span>
                                 </div>
                             </div>
+                            <!-- High-Probability Edge Strip: CVD + VWAP Z-Score + TTM Squeeze -->
+                            <div class="grid grid-cols-3 gap-2 text-center text-[10px] mt-2">
+                                <div class="bg-[#171c26] p-1.5 rounded border border-[#232a36]">
+                                    <span class="text-gray-500 block text-[8px] uppercase font-bold">CVD Flow</span>
+                                    <span class="font-bold text-gray-300 text-[9px] font-mono block truncate" id="edgeCvdVal">--</span>
+                                </div>
+                                <div class="bg-[#171c26] p-1.5 rounded border border-[#232a36]">
+                                    <span class="text-gray-500 block text-[8px] uppercase font-bold">VWAP Stretch</span>
+                                    <span class="font-bold text-cyan-400 text-[9px] font-mono block truncate tabular-nums" id="edgeVwapVal">--</span>
+                                </div>
+                                <div class="bg-[#171c26] p-1.5 rounded border border-[#232a36]">
+                                    <span class="text-gray-500 block text-[8px] uppercase font-bold">TTM Squeeze</span>
+                                    <span class="font-bold text-gray-300 text-[9px] font-mono block truncate" id="edgeSqueezeVal">--</span>
+                                </div>
+                            </div>
                         </div>
                     </div>
                 </div>
 
-                <!-- RIGHT CARD 3: Potential Entry / Trade Planner (Scrollable, collapsible) -->
-                <div class="border-b border-gray-800 bg-[#181a20]">
-                    <div class="p-3 bg-[#12141a]/95 border-b border-gray-800 flex items-center justify-between">
-                        <span class="font-extrabold text-[10px] tracking-widest text-amber-500 uppercase">📝 Trade Planner & Sizing Calculator</span>
+                <!-- Trade Planner & Sizing Calculator -->
+                <div class="border-b border-[#232a36] bg-[#11151c]">
+                    <div class="px-3 py-2 bg-[#0e1218]/80 border-b border-[#232a36] flex items-center justify-between">
+                        <span class="font-extrabold text-[10px] tracking-widest text-amber-400 uppercase">📝 Trade Planner &amp; Sizing</span>
                         <button class="toggle-card-btn text-gray-400 hover:text-white transition" data-card="tradePlannerCardContent">
-                            <i data-lucide="chevron-up" class="w-4 h-4"></i>
+                            <i data-lucide="chevron-up" class="w-3.5 h-3.5"></i>
                         </button>
                     </div>
-                    <div id="tradePlannerCardContent" class="p-4 transition-all duration-300">
-                        <div class="grid grid-cols-2 gap-2 mb-3 bg-black/20 p-2.5 rounded border border-gray-800 text-[11px]">
+                    <div id="tradePlannerCardContent" class="p-3 transition-all duration-300">
+                        <div class="grid grid-cols-2 gap-2 mb-3 bg-[#0a0d12] p-2 rounded border border-[#232a36] text-[11px]">
                             <div>
-                                <label class="text-[9px] uppercase font-bold text-gray-400 block mb-0.5">Balance ($)</label>
-                                <input type="number" id="calcAccountSize" value="10000" class="w-full bg-[#1e2329] border border-gray-700 rounded px-1.5 py-0.5 font-mono text-white text-xs outline-none focus:border-amber-500">
+                                <label class="text-[9px] uppercase font-bold text-gray-500 block mb-0.5">Balance ($)</label>
+                                <input type="number" id="calcAccountSize" value="10000" class="w-full bg-[#171c26] border border-[#232a36] rounded px-2 py-1 font-mono text-white text-xs outline-none focus:border-amber-500 tabular-nums">
                             </div>
                             <div>
-                                <label class="text-[9px] uppercase font-bold text-gray-400 block mb-0.5">Risk %</label>
-                                <input type="number" id="calcRiskPct" value="2.0" step="0.5" class="w-full bg-[#1e2329] border border-gray-700 rounded px-1.5 py-0.5 font-mono text-white text-xs outline-none focus:border-amber-500">
+                                <label class="text-[9px] uppercase font-bold text-gray-500 block mb-0.5">Risk %</label>
+                                <input type="number" id="calcRiskPct" value="1.0" step="0.25" class="w-full bg-[#171c26] border border-[#232a36] rounded px-2 py-1 font-mono text-white text-xs outline-none focus:border-amber-500 tabular-nums">
                             </div>
                         </div>
 
-                        <div class="space-y-2.5 text-xs text-gray-300">
+                        <div class="space-y-2 text-xs text-gray-300 tabular-nums">
                             <div class="flex justify-between items-center">
-                                <span class="text-gray-400">Trading Pair:</span>
-                                <span class="font-bold uppercase px-1.5 py-0.5 rounded text-[10px] bg-amber-500 text-black font-extrabold" id="valPositionType">HOLD</span>
-                            </div>
-                            <div class="flex justify-between items-center">
-                                <span class="text-gray-400 font-bold">Suggested Position Size:</span>
-                                <span class="font-bold text-white font-mono" id="valPositionSize">--</span>
-                            </div>
-                            <div class="flex justify-between items-center text-[11px] text-gray-400">
-                                <span>Max Risk Loss:</span>
-                                <span class="font-semibold text-red-400 font-mono" id="valMaxLoss">$200.00</span>
-                            </div>
-                            <div class="flex justify-between items-center text-[11px] text-gray-400">
-                                <span>Leverage Suggestion:</span>
-                                <span class="font-bold text-amber-500 font-mono" id="valLeverage">10x</span>
+                                <span class="text-gray-400">Pair</span>
+                                <span class="font-extrabold uppercase px-1.5 py-0.5 rounded text-[10px] bg-amber-500 text-black" id="valPositionType">BTCUSDT</span>
                             </div>
                             <div class="flex justify-between items-center">
-                                <span class="text-gray-400">Suggested Entry:</span>
-                                <span class="font-bold text-white font-mono" id="valEntryPrice">--</span>
+                                <span class="text-gray-400 font-bold">Position Size</span>
+                                <span class="font-bold text-white font-mono text-[11px]" id="valPositionSize">--</span>
+                            </div>
+                            <div class="flex justify-between items-center text-[11px]">
+                                <span class="text-gray-400">Max Risk Loss</span>
+                                <span class="font-semibold text-red-400 font-mono" id="valMaxLoss">$100.00</span>
+                            </div>
+                            <div class="flex justify-between items-center text-[11px]">
+                                <span class="text-gray-400">Suggested Lev</span>
+                                <span class="font-bold text-amber-400 font-mono" id="valLeverage">10x</span>
+                            </div>
+                            <div class="flex justify-between items-center pt-1 border-t border-[#232a36]">
+                                <span class="text-gray-400">Entry Zone</span>
+                                <span class="font-bold text-white font-mono text-[11px]" id="valEntryPrice">--</span>
                             </div>
                             <div class="flex justify-between items-center">
-                                <span class="text-gray-400">Stop Loss (SL):</span>
-                                <span class="font-bold text-red-500 font-mono" id="valStopLoss">--</span>
+                                <span class="text-gray-400">Stop Loss (SL)</span>
+                                <span class="font-bold text-red-400 font-mono" id="valStopLoss">--</span>
                             </div>
-                            <div class="flex justify-between items-center text-[11px] text-gray-400">
-                                <span>Invalidation Point:</span>
+                            <div class="flex justify-between items-center text-[11px]">
+                                <span class="text-gray-400">Invalidation</span>
                                 <span class="font-semibold text-gray-300 font-mono" id="valInvalidation">--</span>
                             </div>
                             <div class="flex justify-between items-center">
-                                <span class="text-gray-400">Take Profit 1 (TP1):</span>
-                                <span class="font-bold text-green-500 font-mono" id="valTp1">--</span>
+                                <span class="text-gray-400">TP 1</span>
+                                <span class="font-bold text-green-400 font-mono" id="valTp1">--</span>
                             </div>
                             <div class="flex justify-between items-center">
-                                <span class="text-gray-400">Take Profit 2 (TP2):</span>
-                                <span class="font-bold text-green-500 font-mono" id="valTp2">--</span>
+                                <span class="text-gray-400">TP 2</span>
+                                <span class="font-bold text-green-400 font-mono" id="valTp2">--</span>
                             </div>
                             <div class="flex justify-between items-center">
-                                <span class="text-gray-400">Take Profit 3 (TP3):</span>
-                                <span class="font-bold text-green-500 font-mono" id="valTp3">--</span>
+                                <span class="text-gray-400">TP 3</span>
+                                <span class="font-bold text-green-400 font-mono" id="valTp3">--</span>
                             </div>
-                            <div class="flex justify-between items-center border-t border-gray-800/80 pt-2">
-                                <span class="text-gray-400 font-semibold">Risk:Reward Ratio:</span>
-                                <span class="font-bold text-blue-400" id="valRiskReward">--</span>
+                            <div class="flex justify-between items-center border-t border-[#232a36] pt-2">
+                                <span class="text-gray-400 font-semibold">Risk:Reward</span>
+                                <span class="font-bold text-blue-400 font-mono" id="valRiskReward">--</span>
                             </div>
-                            <div class="flex justify-between items-center text-[11px] text-gray-400">
-                                <span>Expected Hold Time:</span>
-                                <span class="font-medium text-gray-300" id="valHoldTime">2.5 Hours</span>
+                            <div class="flex justify-between items-center text-[11px]">
+                                <span class="text-gray-400">Quality</span>
+                                <span id="valTradeQualityBadge" class="px-1.5 py-0.5 rounded border text-[10px] font-bold text-gray-400 border-gray-700">--</span>
                             </div>
+                            <span id="valHoldTime" class="hidden"></span>
+                            <span id="valTrendStrength" class="hidden"></span>
+                            <span id="valVolatilityRating" class="hidden"></span>
+                            <span id="valRiskLevel" class="hidden"></span>
 
-                            <!-- Manual signal log button for the trade journal -->
-                            <button id="addJournalSignalBtn" class="w-full bg-amber-500 text-black font-bold py-2 rounded hover:bg-amber-400 transition text-[11px] mt-2 shadow flex items-center justify-center space-x-1">
-                                <i data-lucide="plus" class="w-4 h-4"></i>
-                                <span>Save Trade Setup to Journal</span>
+                            <button id="addJournalSignalBtn" class="w-full bg-amber-500 text-black font-black py-2 rounded-lg hover:bg-amber-400 transition text-[11px] mt-2 shadow flex items-center justify-center space-x-1">
+                                <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+                                <span>Save Setup to Journal</span>
                             </button>
 
-                            <!-- Liquidation Warnings -->
                             <div class="p-2 bg-yellow-500/10 border border-yellow-500/20 rounded text-[10px] text-yellow-300 leading-relaxed hidden" id="valLiquidationWarning">
-                                ⚠️ <span class="font-bold">Liquidation Hazard:</span> Extreme leverage recommended due to low coin volatility. Maintain strict stop losses and hedge when needed.
+                                ⚠️ <span class="font-bold">Volatility Warning:</span> Reduce leverage and honor stop-loss distance.
                             </div>
                         </div>
                     </div>
                 </div>
+                </div><!-- /rightTabSignal -->
 
-                <!-- RIGHT CARD 4: AI Market Intelligence & Explainability -->
-                <div class="border-b border-gray-800 bg-[#181a20]">
-                    <div class="p-3 bg-[#12141a]/95 border-b border-gray-800 flex items-center justify-between">
-                        <span class="font-extrabold text-[10px] tracking-widest text-amber-500 uppercase">🧠 AI Market Intelligence & Explainability</span>
-                        <button class="toggle-card-btn text-gray-400 hover:text-white transition" data-card="explainabilityCardContent">
-                            <i data-lucide="chevron-up" class="w-4 h-4"></i>
-                        </button>
-                    </div>
-                    <div id="explainabilityCardContent" class="transition-all duration-300">
-
-                        <!-- Transparent Reasoning -->
-                        <div class="p-4 border-b border-gray-800 bg-[#14161c]/50">
+                <!-- TAB 2: INTEL & MTF -->
+                <div id="rightTabIntel" class="hidden">
+                    <div id="explainabilityCardContent">
+                        <div class="p-3 border-b border-[#232a36] bg-[#0e1218]/60">
                             <div class="flex items-center justify-between mb-2">
-                                <h4 class="text-xs font-bold text-amber-500 uppercase tracking-wider">Transparent Reasoning</h4>
-                                <span class="text-[10px] text-gray-500" id="reasoningCount">0 Indicators Agree</span>
+                                <h4 class="text-[10px] font-bold text-amber-400 uppercase tracking-wider">Transparent Reasoning</h4>
+                                <span class="text-[10px] text-gray-500 font-mono" id="reasoningCount">0 Factors</span>
                             </div>
-                            <ul class="space-y-1.5 text-xs text-gray-300" id="aiExplanationContainer">
+                            <ul class="space-y-1.5 text-[11px] text-gray-300" id="aiExplanationContainer">
                                 <li class="flex items-start space-x-2">
-                                    <span class="text-amber-500 font-bold mr-1 text-[11px] select-none">✔</span>
-                                    <span>Fetching data to compile intelligence indicators...</span>
+                                    <span class="text-amber-500 font-bold mr-1">✔</span>
+                                    <span>Awaiting live candle data...</span>
                                 </li>
                             </ul>
-
-                            <!-- What Could Invalidate This Trade -->
-                            <div class="mt-4 pt-3 border-t border-gray-800">
-                                <span class="text-[10px] font-bold text-red-400 uppercase tracking-wider block mb-1.5">Setup Invalidation Scenarios</span>
-                                <p class="text-[11px] text-gray-400 leading-relaxed" id="aiInvalidationText">
-                                    Setup remains valid unless key support bounds are broken with high selling volume structure on hourly interval.
-                                </p>
+                            <div class="mt-3 pt-2.5 border-t border-[#232a36]">
+                                <span class="text-[9px] font-bold text-red-400 uppercase tracking-wider block mb-1">Setup Invalidation</span>
+                                <p class="text-[11px] text-gray-400 leading-relaxed" id="aiInvalidationText">Invalidation updates once live candles load.</p>
                             </div>
                         </div>
 
@@ -2265,11 +2209,52 @@
                             </div>
                         </div>
                     </div>
-                </div>
+                </div><!-- /rightTabIntel -->
 
+                <!-- TAB 3: EMBEDDED AI COACH QUICK PANEL -->
+                <div id="rightTabCoach" class="hidden p-3 space-y-3">
+                    <div class="p-3 rounded-lg bg-gradient-to-br from-emerald-950/40 to-[#171c26] border border-emerald-500/25 space-y-2">
+                        <div class="flex items-center space-x-2">
+                            <div class="w-8 h-8 rounded-lg bg-gradient-to-tr from-emerald-500 to-teal-500 flex items-center justify-center text-black flex-shrink-0">
+                                <i data-lucide="bot" class="w-4 h-4"></i>
+                            </div>
+                            <div>
+                                <h4 class="text-xs font-black text-white uppercase tracking-wide">Personal AI Coach</h4>
+                                <span class="text-[10px] text-emerald-400 font-mono">Grounded • Risk-First</span>
+                            </div>
+                        </div>
+                        <p class="text-[11px] text-gray-300 leading-relaxed">
+                            Ask your assistant to critique this setup strictly using verified closed-candle data, your exact position sizing, and your daily loss guardrails.
+                        </p>
+                        <button id="rightOpenFullCoachBtn" class="w-full bg-emerald-500 hover:bg-emerald-400 text-black font-black text-xs py-2 rounded-lg transition">
+                            Open Full AI Coach (Alt+A)
+                        </button>
+                    </div>
+
+                    <div class="space-y-2">
+                        <span class="text-[10px] font-bold text-gray-500 uppercase tracking-wider block">One-Click Analysis</span>
+                        <button class="right-quick-coach-btn w-full text-left px-3 py-2 rounded-lg bg-[#171c26] hover:bg-[#1f2633] border border-[#232a36] text-xs font-semibold text-amber-400 transition" data-prompt="Evaluate the current setup strictly using verified closed-candle data and my risk guardrails.">
+                            ⚡ Evaluate Current Setup
+                        </button>
+                        <button class="right-quick-coach-btn w-full text-left px-3 py-2 rounded-lg bg-[#171c26] hover:bg-[#1f2633] border border-[#232a36] text-xs font-semibold text-emerald-400 transition" data-prompt="Explain my exact deterministic position size, stop-loss distance, leverage cap, and estimated liquidation price.">
+                            🛡️ Check Risk &amp; Position Size
+                        </button>
+                        <button class="right-quick-coach-btn w-full text-left px-3 py-2 rounded-lg bg-[#171c26] hover:bg-[#1f2633] border border-[#232a36] text-xs font-semibold text-red-400 transition" data-prompt="What invalidates this setup and what alternative scenario should I plan for?">
+                            ⚠️ Invalidation Scenarios
+                        </button>
+                        <button class="right-quick-coach-btn w-full text-left px-3 py-2 rounded-lg bg-[#171c26] hover:bg-[#1f2633] border border-[#232a36] text-xs font-semibold text-blue-400 transition" data-prompt="__REVIEW_JOURNAL__">
+                            📓 Review My Trading Journal
+                        </button>
+                    </div>
+                </div><!-- /rightTabCoach -->
+
+                </div><!-- /scrollable tab body -->
             </aside>
         </div>
     </div>
+
+    <!-- Non-blocking Toast Notification Container -->
+    <div id="nexusToastContainer" class="fixed bottom-4 right-4 z-[220] flex flex-col space-y-2 max-w-sm pointer-events-none"></div>
 
     <!-- AI Professional Trade Assessment Modal -->
     <div id="aiAssessmentModal" class="fixed inset-0 bg-black/80 flex items-center justify-center z-50 hidden">
@@ -2349,6 +2334,113 @@
                         <div class="text-center text-gray-500 text-xs py-4">No active alerts set for this coin.</div>
                     </div>
                 </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- PERSONAL AI TRADING ASSISTANT MODAL -->
+    <div id="personalAssistantModal" class="fixed inset-0 bg-black/80 items-center justify-center z-[160] hidden backdrop-blur-sm p-4">
+        <div class="bg-[#12141a] border border-gray-800 rounded-xl w-full max-w-4xl h-[85vh] flex flex-col shadow-2xl overflow-hidden">
+            <!-- Header -->
+            <div class="flex items-center justify-between px-5 py-3.5 border-b border-gray-800 bg-[#181a20] flex-shrink-0">
+                <div class="flex items-center space-x-3">
+                    <div class="w-8 h-8 rounded-lg bg-gradient-to-tr from-emerald-500 to-teal-500 flex items-center justify-center text-black">
+                        <i data-lucide="bot" class="w-5 h-5"></i>
+                    </div>
+                    <div>
+                        <h3 class="text-sm font-black uppercase tracking-wider text-white leading-none">Personal AI Trading Assistant</h3>
+                        <span id="assistantStatusBadge" class="inline-block mt-1 text-[10px] font-bold px-2 py-0.5 rounded bg-gray-800 text-gray-400 border border-gray-700">Checking backend...</span>
+                    </div>
+                </div>
+                <button id="closeAssistantModalBtn" class="p-1.5 hover:bg-gray-800 rounded-lg text-gray-400 hover:text-white transition">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+
+            <!-- Tabs -->
+            <div class="flex items-center space-x-2 px-5 border-b border-gray-800 bg-[#14171f] flex-shrink-0">
+                <button class="assistant-tab-btn px-3 py-1.5 text-xs font-bold border-b-2 border-amber-500 text-amber-400" data-assistant-tab="chat">Chat</button>
+                <button class="assistant-tab-btn px-3 py-1.5 text-xs font-bold border-b-2 border-transparent text-gray-400 hover:text-white" data-assistant-tab="profile">My Rules</button>
+                <button class="assistant-tab-btn px-3 py-1.5 text-xs font-bold border-b-2 border-transparent text-gray-400 hover:text-white" data-assistant-tab="snapshot">Verified Snapshot</button>
+            </div>
+
+            <!-- Chat Tab -->
+            <div id="assistantTabChat" class="flex-1 flex flex-col overflow-hidden bg-[#0b0e11]">
+                <div id="assistantGuardrailBar" class="px-5 py-2 border-b border-gray-800/80 bg-[#12141a] flex flex-wrap items-center gap-3 text-[10px] text-gray-400 flex-shrink-0">
+                    <span class="font-bold text-gray-500">Guardrails evaluate on each question using live verified data.</span>
+                </div>
+
+                <!-- Quick Prompt Chips -->
+                <div class="px-5 py-2 flex flex-wrap gap-2 border-b border-gray-800/60 bg-[#0f1218] flex-shrink-0">
+                    <button class="assistant-quick-prompt text-[10px] font-bold px-2.5 py-1 rounded bg-gray-800 hover:bg-gray-700 text-amber-400 border border-gray-700 transition" data-prompt="Evaluate the current setup strictly using verified closed-candle data and my risk guardrails.">Evaluate Setup</button>
+                    <button class="assistant-quick-prompt text-[10px] font-bold px-2.5 py-1 rounded bg-gray-800 hover:bg-gray-700 text-emerald-400 border border-gray-700 transition" data-prompt="Explain my exact deterministic position size, stop-loss distance, leverage cap, and estimated liquidation price.">Position Sizing &amp; Risk</button>
+                    <button class="assistant-quick-prompt text-[10px] font-bold px-2.5 py-1 rounded bg-gray-800 hover:bg-gray-700 text-red-400 border border-gray-700 transition" data-prompt="What invalidates this setup and what alternative scenario should I plan for?">Invalidation Scenarios</button>
+                    <button class="assistant-quick-prompt text-[10px] font-bold px-2.5 py-1 rounded bg-gray-800 hover:bg-gray-700 text-blue-400 border border-gray-700 transition" data-prompt="__REVIEW_JOURNAL__">Review My Journal</button>
+                </div>
+
+                <!-- Message Feed -->
+                <div id="assistantChatMessages" class="flex-1 overflow-y-auto p-5 space-y-3">
+                    <div data-empty-hint="true" class="text-center text-gray-500 text-xs py-8">
+                        Ask your Personal AI Trading Assistant to evaluate the current setup, verify position sizing, or review your journal. Every reply is strictly grounded in your verified snapshot and personal risk limits.
+                    </div>
+                </div>
+
+                <!-- Input Bar -->
+                <div class="p-4 border-t border-gray-800 bg-[#14171f] flex items-center space-x-2 flex-shrink-0">
+                    <textarea id="assistantChatInput" rows="2" placeholder="Ask about this setup, risk guardrails, invalidation, or your journal..." class="flex-1 bg-[#0b0e11] border border-gray-700 rounded-lg px-3 py-2 text-xs text-white placeholder-gray-500 focus:outline-none focus:border-amber-500 resize-none"></textarea>
+                    <div class="flex flex-col space-y-1.5">
+                        <button id="assistantSendBtn" class="bg-amber-500 hover:bg-amber-400 text-black font-black text-xs px-4 py-1.5 rounded transition">Send</button>
+                        <button id="assistantClearBtn" class="bg-gray-800 hover:bg-gray-700 text-gray-300 font-bold text-[10px] px-3 py-1 rounded border border-gray-700 transition">Clear</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Profile / Rules Tab -->
+            <div id="assistantTabProfile" class="hidden flex-1 overflow-y-auto p-5 bg-[#0b0e11] space-y-4">
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 text-xs">
+                    <label class="space-y-1 block">
+                        <span class="text-gray-400 font-bold uppercase text-[10px]">Account Equity (USD)</span>
+                        <input id="profEquity" type="number" step="100" value="10000" class="w-full bg-[#181a20] border border-gray-700 rounded px-3 py-2 text-white font-mono">
+                    </label>
+                    <label class="space-y-1 block">
+                        <span class="text-gray-400 font-bold uppercase text-[10px]">Max Risk / Trade (%)</span>
+                        <input id="profMaxRisk" type="number" step="0.1" value="1.0" class="w-full bg-[#181a20] border border-gray-700 rounded px-3 py-2 text-white font-mono">
+                    </label>
+                    <label class="space-y-1 block">
+                        <span class="text-gray-400 font-bold uppercase text-[10px]">Max Daily Loss (%)</span>
+                        <input id="profMaxDailyLoss" type="number" step="0.5" value="3.0" class="w-full bg-[#181a20] border border-gray-700 rounded px-3 py-2 text-white font-mono">
+                    </label>
+                    <label class="space-y-1 block">
+                        <span class="text-gray-400 font-bold uppercase text-[10px]">Max Leverage (x)</span>
+                        <input id="profMaxLeverage" type="number" step="1" value="10" class="w-full bg-[#181a20] border border-gray-700 rounded px-3 py-2 text-white font-mono">
+                    </label>
+                    <label class="space-y-1 block">
+                        <span class="text-gray-400 font-bold uppercase text-[10px]">Minimum R:R Ratio</span>
+                        <input id="profMinRr" type="number" step="0.1" value="1.5" class="w-full bg-[#181a20] border border-gray-700 rounded px-3 py-2 text-white font-mono">
+                    </label>
+                    <label class="space-y-1 block">
+                        <span class="text-gray-400 font-bold uppercase text-[10px]">Trading Style</span>
+                        <input id="profStyle" type="text" value="Intraday Futures" class="w-full bg-[#181a20] border border-gray-700 rounded px-3 py-2 text-white">
+                    </label>
+                </div>
+                <label class="space-y-1 block text-xs">
+                    <span class="text-gray-400 font-bold uppercase text-[10px]">Allowed Symbols (comma-separated, blank = all)</span>
+                    <input id="profAllowedSymbols" type="text" placeholder="e.g. BTCUSDT, ETHUSDT, SOLUSDT" class="w-full bg-[#181a20] border border-gray-700 rounded px-3 py-2 text-white font-mono">
+                </label>
+                <label class="space-y-1 block text-xs">
+                    <span class="text-gray-400 font-bold uppercase text-[10px]">Personal Trading Rules</span>
+                    <textarea id="profCustomRules" rows="4" class="w-full bg-[#181a20] border border-gray-700 rounded px-3 py-2 text-white"></textarea>
+                </label>
+                <div class="flex items-center space-x-3">
+                    <button id="saveProfileBtn" class="bg-amber-500 hover:bg-amber-400 text-black font-black text-xs px-5 py-2 rounded transition">Save Rules to SQLite</button>
+                    <span id="profileSaveStatus" class="text-[11px] text-gray-400"></span>
+                </div>
+            </div>
+
+            <!-- Verified Snapshot Tab -->
+            <div id="assistantTabSnapshot" class="hidden flex-1 overflow-y-auto p-5 bg-[#0b0e11]">
+                <p class="text-[11px] text-gray-400 mb-2">Exact verified JSON snapshot passed to the AI assistant (zero invented fields):</p>
+                <pre id="assistantSnapshotJson" class="bg-[#181a20] border border-gray-800 rounded-lg p-4 text-[11px] font-mono text-emerald-300 overflow-x-auto whitespace-pre-wrap">{}</pre>
             </div>
         </div>
     </div>
@@ -2442,6 +2534,14 @@
                     <label class="flex items-center space-x-2 cursor-pointer">
                         <input type="checkbox" data-settings-ind="ichimoku" class="settings-ind-checkbox h-4 w-4 rounded border-gray-600 bg-gray-800 text-amber-500 focus:ring-0">
                         <span>Ichimoku Cloud Overlay</span>
+                    </label>
+                    <label class="flex items-center space-x-2 cursor-pointer">
+                        <input type="checkbox" data-settings-ind="vwapBands" class="settings-ind-checkbox h-4 w-4 rounded border-gray-600 bg-gray-800 text-amber-500 focus:ring-0">
+                        <span>VWAP ±1σ/±2σ Bands</span>
+                    </label>
+                    <label class="flex items-center space-x-2 cursor-pointer">
+                        <input type="checkbox" data-settings-ind="ttmSqueeze" class="settings-ind-checkbox h-4 w-4 rounded border-gray-600 bg-gray-800 text-amber-500 focus:ring-0">
+                        <span>TTM Squeeze (BB vs KC)</span>
                     </label>
                 </div>
 
