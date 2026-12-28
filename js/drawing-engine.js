@@ -577,35 +577,19 @@ export class DrawingEngine {
         if (bullTrend && currentPrice > h1.price) {
             const flagpole = h1.price - bullTrend.startPrice;
             const target = h1.price + flagpole;
+            const lastCandle = candles[candles.length - 1];
             patterns.push({
                 type: 'bull_flag',
                 label: 'Bull Flag',
                 confidence: 81,
-                pivots: [bullTrend.p1, h1, currentPrice],
+                pivots: [bullTrend.p1, h1, { price: currentPrice, time: lastCandle.time, index: candles.length - 1 }],
                 breakoutPrice: h1.price,
                 invalidationPrice: bullTrend.p1.price,
                 targets: [target, target * 1.02, target * 1.04]
             });
         }
 
-        // Default fallback if no clear pattern is detected
-        if (patterns.length === 0) {
-            // Setup a prospective Ascending Triangle / Bull Flag to satisfy UI elements
-            const entry = currentPrice * 1.002;
-            const sl = currentPrice * 0.992;
-            const target = currentPrice * 1.02;
-            patterns.push({
-                type: 'ascending_triangle',
-                label: 'Ascending Triangle (Developing)',
-                confidence: 72,
-                pivots: [l2, h1, l1],
-                breakoutPrice: entry,
-                invalidationPrice: sl,
-                targets: [target, target * 1.01, target * 1.03]
-            });
-        }
-
-        // Keep strongest pattern detected
+        // Return only verified detected patterns (never fabricate a fallback triangle)
         return patterns.sort((a, b) => b.confidence - a.confidence);
     }
 

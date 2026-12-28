@@ -107,25 +107,33 @@ export function calculateRSI(data, period = 14) {
 export function calculateMACD(data, fastPeriod = 12, slowPeriod = 26, signalPeriod = 9) {
     const fastEma = calculateEMA(data, fastPeriod);
     const slowEma = calculateEMA(data, slowPeriod);
-    
+
     const macdLine = [];
-    const dummyData = []; // to calc EMA of MACD Line
+    let firstValid = -1;
 
     for (let i = 0; i < data.length; i++) {
         if (fastEma[i] === null || slowEma[i] === null) {
             macdLine.push(null);
-            dummyData.push({ close: 0 });
         } else {
-            const val = fastEma[i] - slowEma[i];
-            macdLine.push(val);
-            dummyData.push({ close: val });
+            if (firstValid === -1) firstValid = i;
+            macdLine.push(fastEma[i] - slowEma[i]);
         }
     }
 
-    // Signal Line is EMA of MACD Line
-    const signalLine = calculateEMA(dummyData, signalPeriod);
-    const histogram = [];
+    if (firstValid === -1) {
+        return {
+            macdLine,
+            signalLine: new Array(data.length).fill(null),
+            histogram: new Array(data.length).fill(null)
+        };
+    }
 
+    // Signal Line is EMA of valid MACD values only (no zero-padding during warm-up)
+    const validMacdObjects = macdLine.slice(firstValid).map(v => ({ close: v }));
+    const validSignal = calculateEMA(validMacdObjects, signalPeriod);
+    const signalLine = new Array(firstValid).fill(null).concat(validSignal);
+
+    const histogram = [];
     for (let i = 0; i < data.length; i++) {
         if (macdLine[i] === null || signalLine[i] === null) {
             histogram.push(null);
@@ -144,7 +152,7 @@ export function calculateATR(data, period = 14) {
     const atr = [];
     if (data.length === 0) return atr;
 
-    const trs = [0]; // First TR is 0
+    const trs = [data[0].high - data[0].low];
     for (let i = 1; i < data.length; i++) {
         const h = data[i].high;
         const l = data[i].low;
@@ -162,13 +170,13 @@ export function calculateATR(data, period = 14) {
     let trSum = 0;
 
     for (let i = 0; i < data.length; i++) {
-        if (i < period) {
+        if (i < period - 1) {
             trSum += trs[i];
             atr.push(null);
             continue;
         }
         if (prevAtr === null) {
-            prevAtr = trSum / period;
+            prevAtr = (trSum + trs[i]) / period;
             atr.push(prevAtr);
         } else {
             const currentAtr = (prevAtr * (period - 1) + trs[i]) / period;
@@ -289,8 +297,19 @@ export function calculateVWAP(data) {
     const vwap = [];
     let cumulativeTPV = 0; // Typical Price * Volume
     let cumulativeVol = 0;
+    let currentDayKey = null;
 
     for (let i = 0; i < data.length; i++) {
+        const t = data[i].time;
+        if (typeof t === 'number' && Number.isFinite(t)) {
+            const dayKey = Math.floor(t / 86400);
+            if (dayKey !== currentDayKey) {
+                cumulativeTPV = 0;
+                cumulativeVol = 0;
+                currentDayKey = dayKey;
+            }
+        }
+
         const tp = (data[i].high + data[i].low + data[i].close) / 3;
         cumulativeTPV += tp * data[i].volume;
         cumulativeVol += data[i].volume;
@@ -334,19 +353,28 @@ export function calculateStochasticRSI(data, rsiPeriod = 14, stochPeriod = 14, k
     const stochRSI = [];
 
     for (let i = 0; i < data.length; i++) {
-        if (i < rsiPeriod + stochPeriod) {
+        if (i < rsiPeriod + stochPeriod - 1 || rsi[i] === null) {
             stochRSI.push(null);
             continue;
         }
 
         let minRsi = Infinity;
         let maxRsi = -Infinity;
+        let hasNull = false;
 
         for (let j = 0; j < stochPeriod; j++) {
             const val = rsi[i - j];
-            if (val === null) continue;
+            if (val === null || val === undefined) {
+                hasNull = true;
+                break;
+            }
             if (val < minRsi) minRsi = val;
             if (val > maxRsi) maxRsi = val;
+        }
+
+        if (hasNull) {
+            stochRSI.push(null);
+            continue;
         }
 
         const currentRsi = rsi[i];
@@ -357,32 +385,44 @@ export function calculateStochasticRSI(data, rsiPeriod = 14, stochPeriod = 14, k
         }
     }
 
-    // %K is SMA of Stochastic RSI
+    // %K is SMA of Stochastic RSI (skip windows containing null)
     const k = [];
     for (let i = 0; i < data.length; i++) {
-        if (i < rsiPeriod + stochPeriod + kPeriod) {
+        if (i < kPeriod - 1) {
             k.push(null);
             continue;
         }
         let sum = 0;
+        let hasNull = false;
         for (let j = 0; j < kPeriod; j++) {
-            sum += stochRSI[i - j];
+            const val = stochRSI[i - j];
+            if (val === null || val === undefined) {
+                hasNull = true;
+                break;
+            }
+            sum += val;
         }
-        k.push((sum / kPeriod) * 100);
+        k.push(hasNull ? null : (sum / kPeriod) * 100);
     }
 
-    // %D is SMA of %K
+    // %D is SMA of %K (skip windows containing null)
     const d = [];
     for (let i = 0; i < data.length; i++) {
-        if (i < rsiPeriod + stochPeriod + kPeriod + dPeriod) {
+        if (i < dPeriod - 1) {
             d.push(null);
             continue;
         }
         let sum = 0;
+        let hasNull = false;
         for (let j = 0; j < dPeriod; j++) {
-            sum += k[i - j];
+            const val = k[i - j];
+            if (val === null || val === undefined) {
+                hasNull = true;
+                break;
+            }
+            sum += val;
         }
-        d.push(sum / dPeriod);
+        d.push(hasNull ? null : sum / dPeriod);
     }
 
     return { k, d };
@@ -484,15 +524,12 @@ export function calculateSuperTrend(data, period = 10, multiplier = 3) {
 
     if (data.length === 0) return { trend, supertrend };
 
-    let prevClose = data[0].close;
-    let prevBasicUpper = 0;
-    let prevBasicLower = 0;
-    let prevFinalUpper = 0;
-    let prevFinalLower = 0;
+    let prevFinalUpper = null;
+    let prevFinalLower = null;
     let prevTrend = 1;
 
     for (let i = 0; i < data.length; i++) {
-        if (i < period || atr[i] === null) {
+        if (atr[i] === null || atr[i] === undefined) {
             supertrend.push(null);
             trend.push(1);
             continue;
@@ -502,33 +539,36 @@ export function calculateSuperTrend(data, period = 10, multiplier = 3) {
         const basicUpper = hl2 + multiplier * atr[i];
         const basicLower = hl2 - multiplier * atr[i];
 
-        let finalUpper = basicUpper;
-        if (basicUpper < prevFinalUpper || data[i - 1].close > prevFinalUpper) {
+        let finalUpper;
+        let finalLower;
+        let currentTrend;
+
+        if (prevFinalUpper === null || prevFinalLower === null) {
             finalUpper = basicUpper;
-        } else {
-            finalUpper = prevFinalUpper;
-        }
-
-        let finalLower = basicLower;
-        if (basicLower > prevFinalLower || data[i - 1].close < prevFinalLower) {
             finalLower = basicLower;
+            currentTrend = data[i].close >= hl2 ? 1 : -1;
         } else {
-            finalLower = prevFinalLower;
-        }
+            finalUpper = (basicUpper < prevFinalUpper || data[i - 1].close > prevFinalUpper)
+                ? basicUpper
+                : prevFinalUpper;
 
-        let currentTrend = prevTrend;
-        if (prevTrend === 1 && data[i].close < finalUpper) {
-            currentTrend = -1;
-        } else if (prevTrend === -1 && data[i].close > finalLower) {
-            currentTrend = 1;
+            finalLower = (basicLower > prevFinalLower || data[i - 1].close < prevFinalLower)
+                ? basicLower
+                : prevFinalLower;
+
+            if (prevTrend === 1 && data[i].close < finalLower) {
+                currentTrend = -1;
+            } else if (prevTrend === -1 && data[i].close > finalUpper) {
+                currentTrend = 1;
+            } else {
+                currentTrend = prevTrend;
+            }
         }
 
         const val = currentTrend === 1 ? finalLower : finalUpper;
         supertrend.push(val);
         trend.push(currentTrend);
 
-        prevBasicUpper = basicUpper;
-        prevBasicLower = basicLower;
         prevFinalUpper = finalUpper;
         prevFinalLower = finalLower;
         prevTrend = currentTrend;
@@ -539,52 +579,49 @@ export function calculateSuperTrend(data, period = 10, multiplier = 3) {
 
 /**
  * Ichimoku Cloud
- * Returns { tenkan, kijun, senkouA, senkouB, chikou } arrays
+ * Returns { tenkan, kijun, senkouA, senkouB, chikou, spanARaw, spanBRaw } arrays.
+ * senkouA/senkouB are displaced forward by `displacement` bars so index `i` holds the active cloud at bar `i`.
+ * chikou contains the current close (no look-ahead).
  */
 export function calculateIchimoku(data, tenkanPeriod = 9, kijunPeriod = 26, senkouBPeriod = 52, displacement = 26) {
     const tenkan = [];
     const kijun = [];
+    const spanARaw = [];
+    const spanBRaw = [];
     const senkouA = [];
     const senkouB = [];
     const chikou = [];
 
-    const getDonchianValue = (slice, len) => {
-        if (slice.length < len) return null;
+    const getDonchianValue = (arr, endIndex, len) => {
+        if (endIndex < len - 1) return null;
         let high = -Infinity;
         let low = Infinity;
-        for (let i = slice.length - len; i < slice.length; i++) {
-            if (slice[i].high > high) high = slice[i].high;
-            if (slice[i].low < low) low = slice[i].low;
+        for (let j = endIndex - len + 1; j <= endIndex; j++) {
+            if (arr[j].high > high) high = arr[j].high;
+            if (arr[j].low < low) low = arr[j].low;
         }
         return (high + low) / 2;
     };
 
     for (let i = 0; i < data.length; i++) {
-        const slice9 = data.slice(0, i + 1);
-        tenkan.push(getDonchianValue(slice9, tenkanPeriod));
-        kijun.push(getDonchianValue(slice9, kijunPeriod));
-        senkouB.push(getDonchianValue(slice9, senkouBPeriod));
+        const tVal = getDonchianValue(data, i, tenkanPeriod);
+        const kVal = getDonchianValue(data, i, kijunPeriod);
+        const bVal = getDonchianValue(data, i, senkouBPeriod);
+
+        tenkan.push(tVal);
+        kijun.push(kVal);
+        spanBRaw.push(bVal);
+        spanARaw.push((tVal !== null && kVal !== null) ? (tVal + kVal) / 2 : null);
+
+        // Active cloud at bar `i` comes from values computed `displacement` bars earlier
+        senkouA.push(i >= displacement ? spanARaw[i - displacement] : null);
+        senkouB.push(i >= displacement ? spanBRaw[i - displacement] : null);
+
+        // Avoid look-ahead bias on chikou span
+        chikou.push(data[i].close);
     }
 
-    // Senkou Span A is displacement ahead
-    for (let i = 0; i < data.length; i++) {
-        if (tenkan[i] === null || kijun[i] === null) {
-            senkouA.push(null);
-        } else {
-            senkouA.push((tenkan[i] + kijun[i]) / 2);
-        }
-    }
-
-    // Chikou Span is lagging close line (normally plotted 26 bars back)
-    for (let i = 0; i < data.length; i++) {
-        if (i + displacement < data.length) {
-            chikou.push(data[i + displacement].close);
-        } else {
-            chikou.push(null);
-        }
-    }
-
-    return { tenkan, kijun, senkouA, senkouB, chikou };
+    return { tenkan, kijun, senkouA, senkouB, chikou, spanARaw, spanBRaw };
 }
 
 /**
@@ -696,16 +733,38 @@ export function calculateMomentum(data, period = 14) {
 /**
  * Historical Volatility (HV)
  */
-export function calculateHistoricalVolatility(data, period = 20) {
+export function getAnnualizationPeriods(timeframe = '1d') {
+    const tf = String(timeframe || '1d').toLowerCase().trim();
+    const map = {
+        '1m': 525600,
+        '3m': 175200,
+        '5m': 105120,
+        '15m': 35040,
+        '30m': 17520,
+        '1h': 8760,
+        '4h': 2190,
+        '1d': 365,
+        '1w': 52
+    };
+    return map[tf] || 365;
+}
+
+/**
+ * Historical Volatility (HV) annualized based on chart timeframe (24/7 crypto market)
+ */
+export function calculateHistoricalVolatility(data, period = 20, timeframe = '1d') {
     const hv = [];
     if (data.length <= 1) return new Array(data.length).fill(null);
 
-    // Calculate daily/bar returns
+    // Calculate bar log returns
     const returns = [0];
     for (let i = 1; i < data.length; i++) {
         const prev = data[i - 1].close;
-        returns.push(prev === 0 ? 0 : Math.log(data[i].close / prev));
+        const curr = data[i].close;
+        returns.push(prev > 0 && curr > 0 ? Math.log(curr / prev) : 0);
     }
+
+    const annualizationFactor = Math.sqrt(getAnnualizationPeriods(timeframe)) * 100;
 
     for (let i = 0; i < data.length; i++) {
         if (i < period) {
@@ -720,17 +779,15 @@ export function calculateHistoricalVolatility(data, period = 20) {
         }
         const mean = sum / period;
 
-        // Calculate variance
+        // Calculate sample variance
         let varSum = 0;
         for (let j = 0; j < period; j++) {
             varSum += Math.pow(returns[i - j] - mean, 2);
         }
-        const variance = varSum / (period - 1); // sample standard deviation
+        const variance = period > 1 ? varSum / (period - 1) : 0;
         const stdDev = Math.sqrt(variance);
 
-        // Annualized volatility (assuming 365 daily intervals; standard multiplier is 100)
-        const annualized = stdDev * Math.sqrt(365) * 100;
-        hv.push(annualized);
+        hv.push(stdDev * annualizationFactor);
     }
     return hv;
 }
@@ -771,4 +828,140 @@ export function calculateKeltnerChannels(data, period = 20, atrPeriod = 10, mult
         }
     }
     return { upper, middle, lower };
+}
+
+/**
+ * Cumulative Volume Delta (CVD) resetting daily at UTC 00:00.
+ * Uses exact Binance takerBuyVolume when present (Delta = 2 * TakerBuyVol - TotalVol).
+ * Otherwise estimates intrabar delta via close-location value and sets hasExactTakerData = false.
+ */
+export function calculateCVD(data) {
+    const delta = [];
+    const cvd = [];
+    if (!data || data.length === 0) {
+        return { delta, cvd, hasExactTakerData: false };
+    }
+
+    let running = 0;
+    let currentDayKey = null;
+    let exactCount = 0;
+
+    for (let i = 0; i < data.length; i++) {
+        const c = data[i];
+        const t = c.time;
+        if (typeof t === 'number' && Number.isFinite(t)) {
+            const dayKey = Math.floor(t / 86400);
+            if (dayKey !== currentDayKey) {
+                running = 0;
+                currentDayKey = dayKey;
+            }
+        }
+
+        let barDelta = 0;
+        if (typeof c.takerBuyVolume === 'number' && Number.isFinite(c.takerBuyVolume)) {
+            barDelta = 2 * c.takerBuyVolume - c.volume;
+            exactCount++;
+        } else {
+            const range = c.high - c.low;
+            barDelta = range > 0 ? ((2 * c.close - c.high - c.low) / range) * c.volume : 0;
+        }
+
+        running += barDelta;
+        delta.push(barDelta);
+        cvd.push(running);
+    }
+
+    return { delta, cvd, hasExactTakerData: exactCount === data.length };
+}
+
+/**
+ * Session VWAP with ±1σ / ±2σ Volume-Weighted Standard Deviation Bands & Z-Score.
+ * Resets daily at UTC 00:00.
+ */
+export function calculateVWAPBands(data) {
+    const vwap = [];
+    const stdDev = [];
+    const upper1 = [];
+    const lower1 = [];
+    const upper2 = [];
+    const lower2 = [];
+    const zScore = [];
+
+    let cumVol = 0;
+    let cumTPV = 0;
+    let cumTP2V = 0;
+    let currentDayKey = null;
+
+    for (let i = 0; i < data.length; i++) {
+        const c = data[i];
+        const t = c.time;
+        if (typeof t === 'number' && Number.isFinite(t)) {
+            const dayKey = Math.floor(t / 86400);
+            if (dayKey !== currentDayKey) {
+                cumVol = 0;
+                cumTPV = 0;
+                cumTP2V = 0;
+                currentDayKey = dayKey;
+            }
+        }
+
+        const tp = (c.high + c.low + c.close) / 3;
+        const vol = Number.isFinite(c.volume) && c.volume > 0 ? c.volume : 0;
+
+        cumVol += vol;
+        cumTPV += tp * vol;
+        cumTP2V += tp * tp * vol;
+
+        const curVwap = cumVol > 0 ? cumTPV / cumVol : tp;
+        const variance = cumVol > 0 ? Math.max(0, (cumTP2V / cumVol) - curVwap * curVwap) : 0;
+        const sd = Math.sqrt(variance);
+
+        vwap.push(curVwap);
+        stdDev.push(sd);
+        upper1.push(curVwap + sd);
+        lower1.push(curVwap - sd);
+        upper2.push(curVwap + 2 * sd);
+        lower2.push(curVwap - 2 * sd);
+        zScore.push(sd > 0 ? (c.close - curVwap) / sd : 0);
+    }
+
+    return { vwap, stdDev, upper1, lower1, upper2, lower2, zScore };
+}
+
+/**
+ * TTM Squeeze Detector (Bollinger Bands compressed inside Keltner Channels).
+ * Returns { squeezeOn, squeezeFired, momentum }.
+ */
+export function calculateTTMSqueeze(data, bbPeriod = 20, bbMult = 2, kcPeriod = 20, kcAtrPeriod = 20, kcMult = 1.5) {
+    const bb = calculateBollingerBands(data, bbPeriod, bbMult);
+    const kc = calculateKeltnerChannels(data, kcPeriod, kcAtrPeriod, kcMult);
+    const sma = calculateSMA(data, bbPeriod);
+
+    const squeezeOn = [];
+    const squeezeFired = [];
+    const momentum = [];
+
+    for (let i = 0; i < data.length; i++) {
+        if (bb.upper[i] === null || bb.lower[i] === null || kc.upper[i] === null || kc.lower[i] === null || sma[i] === null) {
+            squeezeOn.push(null);
+            squeezeFired.push(false);
+            momentum.push(null);
+            continue;
+        }
+
+        const isOn = bb.upper[i] < kc.upper[i] && bb.lower[i] > kc.lower[i];
+        squeezeOn.push(isOn);
+        squeezeFired.push(isOn === false && i > 0 && squeezeOn[i - 1] === true);
+
+        let highestHigh = -Infinity;
+        let lowestLow = Infinity;
+        for (let j = i - bbPeriod + 1; j <= i; j++) {
+            if (data[j].high > highestHigh) highestHigh = data[j].high;
+            if (data[j].low < lowestLow) lowestLow = data[j].low;
+        }
+        const midline = ((highestHigh + lowestLow) / 2 + sma[i]) / 2;
+        momentum.push(data[i].close - midline);
+    }
+
+    return { squeezeOn, squeezeFired, momentum };
 }

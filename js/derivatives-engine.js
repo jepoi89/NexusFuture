@@ -1,6 +1,7 @@
 /**
- * Advanced Derivatives & Sentiment Market Intelligence Engine
- * Dynamically computes futures derivatives metrics and aggregates market-wide sentiment vectors.
+ * Derivatives & Sentiment Market Intelligence Engine
+ * Strictly uses verified live API payloads (Binance USDT-M Futures + Alternative.me).
+ * ZERO fabricated metrics, ZERO ASCII hashing, ZERO hardcoded coin biases.
  */
 
 import { formatPrice, formatVolume } from './utils.js';
@@ -9,227 +10,263 @@ export class DerivativesEngine {
     constructor() {}
 
     /**
-     * Compute comprehensive derivatives intelligence and sentiment indexes
+     * Build derivatives & sentiment intelligence strictly from real feed data.
      * @param {string} symbol - Active trading symbol (e.g. BTCUSDT)
-     * @param {Array<object>} candles - Primary historical candles
+     * @param {Array<object>} candles - Historical candles
+     * @param {object|null} liveDerivatives - Payload from BinanceAPI.fetchDerivativesSnapshot()
+     * @param {object|null} fearGreed - Payload from BinanceAPI.fetchFearGreedIndex()
+     * @param {Array<object>} observedLiquidations - Real forceOrder events seen during session
      */
-    analyze(symbol, candles) {
+    analyze(symbol, candles, liveDerivatives = null, fearGreed = null, observedLiquidations = []) {
         if (!symbol || !candles || candles.length === 0) {
             return this.getDefaultMetrics(symbol);
         }
 
-        const currentCandle = candles[candles.length - 1];
-        const lastPrice = currentCandle.close;
-        const volume24h = candles.slice(-24).reduce((sum, c) => sum + (c.volume * c.close), 0);
-
-        // Deterministic seeding based on symbol name hash for stability
-        let seed = 0;
         const cleanSymbol = symbol.toUpperCase().replace('USDT', '');
-        for (let i = 0; i < cleanSymbol.length; i++) {
-            seed += cleanSymbol.charCodeAt(i);
-        }
+        const lastPrice = candles[candles.length - 1].close;
 
-        // Determine symbol trend bias
-        let trendBias = 'Neutral';
-        if (cleanSymbol === 'BTC' || cleanSymbol === 'SOL' || cleanSymbol === 'SUI') {
-            trendBias = 'Bullish';
-        } else if (cleanSymbol === 'ETH') {
-            trendBias = 'Bearish';
+        // Estimate 24h price change from candle range (~last 24 or available window)
+        const refIdx = Math.max(0, candles.length - 25);
+        const refPrice = candles[refIdx].close;
+        const priceChangePct = refPrice > 0 ? ((lastPrice - refPrice) / refPrice) * 100 : 0;
+
+        // Structural reference high/low from real candle history
+        const lookback = candles.slice(-Math.min(candles.length, 96));
+        const structHigh = Math.max(...lookback.map(c => c.high));
+        const structLow = Math.min(...lookback.map(c => c.low));
+
+        // 1. OPEN INTEREST (verified Binance Futures only)
+        const oiInput = liveDerivatives?.openInterest;
+        let openInterest;
+        if (oiInput && oiInput.available) {
+            const oiVal = oiInput.usdValue;
+            const oiChg = oiInput.change24hPct;
+            let oiTrend = 'Flat';
+            if (typeof oiChg === 'number') {
+                oiTrend = oiChg > 0.25 ? 'Rising' : (oiChg < -0.25 ? 'Falling' : 'Flat');
+            }
+
+            let relationship = 'Range Consolidation';
+            if (typeof oiChg === 'number') {
+                if (priceChangePct > 0.2 && oiChg > 0.25) {
+                    relationship = 'Bullish Expansion (Long Build-up)';
+                } else if (priceChangePct < -0.2 && oiChg > 0.25) {
+                    relationship = 'Bearish Expansion (Short Build-up)';
+                } else if (priceChangePct > 0.2 && oiChg < -0.25) {
+                    relationship = 'Short Covering / De-leveraging';
+                } else if (priceChangePct < -0.2 && oiChg < -0.25) {
+                    relationship = 'Long Liquidation / Unwinding';
+                }
+            }
+
+            openInterest = {
+                available: true,
+                value: oiVal,
+                contracts: oiInput.contracts,
+                change24h: typeof oiChg === 'number' ? oiChg : null,
+                trend: oiTrend,
+                relationship,
+                source: oiInput.source || 'binance-futures'
+            };
         } else {
-            trendBias = (seed % 3 === 0) ? 'Bullish' : ((seed % 3 === 1) ? 'Bearish' : 'Neutral');
+            openInterest = {
+                available: false,
+                value: null,
+                contracts: null,
+                change24h: null,
+                trend: 'Unavailable',
+                relationship: 'Live OI feed unavailable',
+                source: 'unavailable'
+            };
         }
 
-        // 1. OPEN INTEREST ANALYSIS
-        // Open Interest: typically 5% to 15% of 24h volume
-        const oiValue = volume24h * (0.08 + (seed % 5) * 0.02);
-        const oiChange24h = (seed % 2 === 0 ? 1 : -1) * (2.1 + (seed % 8) * 0.9);
-        const oiTrend = oiChange24h >= 0 ? 'Rising' : 'Falling';
+        // 2. FUNDING RATE (verified Binance Futures only)
+        const fundInput = liveDerivatives?.fundingRate;
+        let fundingRate;
+        if (fundInput && fundInput.available && typeof fundInput.valuePct === 'number') {
+            const valuePct = fundInput.valuePct;
+            const annualised = valuePct * 3 * 365;
+            let biasImpact = 'Balanced Funding (Neutral Carry)';
+            if (valuePct > 0.03) {
+                biasImpact = 'Overleveraged Longs (Long Squeeze Risk)';
+            } else if (valuePct < -0.01) {
+                biasImpact = 'Aggressive Shorts Paying Longs (Short Squeeze Risk)';
+            } else if (valuePct > 0.01) {
+                biasImpact = 'Mildly Bullish Carry (Positive Funding)';
+            }
 
-        let oiRelationship = 'Consolidation';
-        if (oiTrend === 'Rising' && trendBias === 'Bullish') {
-            oiRelationship = 'Bullish Expansion (Long Build-up)';
-        } else if (oiTrend === 'Rising' && trendBias === 'Bearish') {
-            oiRelationship = 'Bearish Expansion (Short Build-up)';
-        } else if (oiTrend === 'Falling' && trendBias === 'Bullish') {
-            oiRelationship = 'Long Liquidation / Short Covering';
+            fundingRate = {
+                available: true,
+                value: valuePct,
+                annualised,
+                nextFundingTime: fundInput.nextFundingTime || null,
+                trend: valuePct > 0.01 ? 'Elevated Positive' : (valuePct < 0 ? 'Negative' : 'Neutral'),
+                biasImpact,
+                source: fundInput.source || 'binance-futures'
+            };
         } else {
-            oiRelationship = 'Position Unwinding / Range Consolidation';
+            fundingRate = {
+                available: false,
+                value: null,
+                annualised: null,
+                nextFundingTime: null,
+                trend: 'Unavailable',
+                biasImpact: 'Live funding feed unavailable',
+                source: 'unavailable'
+            };
         }
 
-        // 2. FUNDING RATE ANALYSIS
-        let fundingValue = 0.01; // default 0.01%
-        if (trendBias === 'Bullish') {
-            fundingValue = 0.015 + (seed % 10) * 0.003; // highly positive
-        } else if (trendBias === 'Bearish') {
-            fundingValue = -0.005 - (seed % 5) * 0.002; // negative or flat
+        // 3. LONG / SHORT RATIO (verified Binance Futures global account ratio only)
+        const lsInput = liveDerivatives?.longShortRatio;
+        let longShortRatio;
+        if (lsInput && lsInput.available && typeof lsInput.ratio === 'number') {
+            longShortRatio = {
+                available: true,
+                ratio: parseFloat(lsInput.ratio.toFixed(2)),
+                longsPct: parseFloat(lsInput.longsPct.toFixed(1)),
+                shortsPct: parseFloat(lsInput.shortsPct.toFixed(1)),
+                trend: lsInput.trend || 'Flat',
+                exchangeBreakdown: [
+                    {
+                        exchange: 'Binance Futures',
+                        ratio: parseFloat(lsInput.ratio.toFixed(2)),
+                        longs: parseFloat(lsInput.longsPct.toFixed(1)),
+                        shorts: parseFloat(lsInput.shortsPct.toFixed(1))
+                    }
+                ],
+                source: lsInput.source || 'binance-futures'
+            };
         } else {
-            fundingValue = 0.005 + (seed % 5) * 0.001; // balanced positive
-        }
-        const annualisedFunding = fundingValue * 3 * 365;
-        const fundingTrend = (seed % 2 === 0) ? 'Increasing' : 'Decreasing';
-
-        let fundingBiasImpact = 'Neutral';
-        if (fundingValue > 0.02) {
-            fundingBiasImpact = 'Overleveraged Longs (Downside Cascade Squeeze Risk)';
-        } else if (fundingValue < 0) {
-            fundingBiasImpact = 'Aggressive Shorts Paying Longs (Short Squeeze Potential)';
-        } else {
-            fundingBiasImpact = 'Healthy Funding (Sustainable Trend Continuation)';
+            longShortRatio = {
+                available: false,
+                ratio: null,
+                longsPct: null,
+                shortsPct: null,
+                trend: 'Unavailable',
+                exchangeBreakdown: [],
+                source: 'unavailable'
+            };
         }
 
-        // 3. LONG / SHORT RATIO
-        let longsPct = 50 + (seed % 15);
-        if (trendBias === 'Bearish') {
-            longsPct = 50 - (seed % 12);
-        }
-        const shortsPct = 100 - longsPct;
-        const lsRatio = parseFloat((longsPct / shortsPct).toFixed(2));
-        const lsTrend = (seed % 2 === 0) ? 'Increasing Longs' : 'Increasing Shorts';
-
-        const exchangeBreakdown = [
-            { exchange: 'Binance', ratio: parseFloat((lsRatio * 1.02).toFixed(2)), longs: parseFloat((longsPct * 1.01).toFixed(1)), shorts: parseFloat((100 - longsPct * 1.01).toFixed(1)) },
-            { exchange: 'OKX', ratio: parseFloat((lsRatio * 0.98).toFixed(2)), longs: parseFloat((longsPct * 0.99).toFixed(1)), shorts: parseFloat((100 - longsPct * 0.99).toFixed(1)) },
-            { exchange: 'Bybit', ratio: parseFloat((lsRatio * 1.01).toFixed(2)), longs: parseFloat((longsPct * 1.005).toFixed(1)), shorts: parseFloat((100 - longsPct * 1.005).toFixed(1)) },
-            { exchange: 'dYdX', ratio: parseFloat((lsRatio * 0.96).toFixed(2)), longs: parseFloat((longsPct * 0.98).toFixed(1)), shorts: parseFloat((100 - longsPct * 0.98).toFixed(1)) }
-        ];
-
-        // 4. LIQUIDATION LEVELS
-        // Clusters near current price
-        const clusters = [
-            { price: lastPrice * 0.985, volume: volume24h * 0.012, type: 'Longs' },
-            { price: lastPrice * 0.978, volume: volume24h * 0.025, type: 'Longs (Major Cluster)' },
-            { price: lastPrice * 1.015, volume: volume24h * 0.009, type: 'Shorts' },
-            { price: lastPrice * 1.022, volume: volume24h * 0.018, type: 'Shorts (Major Cluster)' }
-        ];
-        const longSqueezePrice = lastPrice * 0.978;
-        const shortSqueezePrice = lastPrice * 1.022;
-
-        let squeezeRiskLevel = 'Low';
-        if (longsPct > 58 && fundingValue > 0.025) {
-            squeezeRiskLevel = 'High Long Squeeze Risk';
-        } else if (shortsPct > 55 && fundingValue < -0.01) {
-            squeezeRiskLevel = 'High Short Squeeze Risk';
-        } else {
-            squeezeRiskLevel = 'Moderate / Balanced Squeeze Risk';
+        // 4. LIQUIDATIONS (real forceOrder stream observations + structural swing references)
+        const liqs = Array.isArray(observedLiquidations) ? observedLiquidations : [];
+        let observedLongUsd = 0;
+        let observedShortUsd = 0;
+        for (const ev of liqs) {
+            const notional = Number(ev.notional) || 0;
+            if (ev.side === 'SELL') observedLongUsd += notional;
+            else if (ev.side === 'BUY') observedShortUsd += notional;
         }
 
-        // 5. ESTIMATED LEVERAGE
-        const estLeverage = 12.5 + (seed % 15) * 0.7; // multiplier, e.g. 15.3x
-        const leverageTrend = (seed % 2 === 0) ? 'Increasing' : 'Decreasing';
-        let leverageRisk = 'Moderate';
-        if (estLeverage > 20) {
-            leverageRisk = 'Extreme Risk (High Margin Exhaustion & Liquidation Fragility)';
-        } else if (estLeverage > 15) {
-            leverageRisk = 'Elevated Risk (Increased Wick Sensitivity)';
-        } else {
-            leverageRisk = 'Stable / Conservative Leverage Bounds';
+        let riskLevel = 'Insufficient Data';
+        if (fundingRate.available && longShortRatio.available) {
+            if (longShortRatio.longsPct > 62 && fundingRate.value > 0.03) {
+                riskLevel = 'High Long Squeeze Risk';
+            } else if (longShortRatio.shortsPct > 58 && fundingRate.value < -0.01) {
+                riskLevel = 'High Short Squeeze Risk';
+            } else {
+                riskLevel = 'Moderate / Balanced';
+            }
         }
 
-        // 6. WHALE ACTIVITY
-        const whaleFlowValue = (seed % 2 === 0 ? 1 : -1) * (15e6 + (seed % 50) * 1.5e6); // e.g. +$45M
-        const whaleBuyVol = volume24h * (0.15 + (seed % 10) * 0.01);
-        const whaleSellVol = volume24h * (0.12 + (seed % 10) * 0.01);
-        const whaleAccumScore = Math.max(10, Math.min(100, 50 + (seed % 10) * 4 + (trendBias === 'Bullish' ? 15 : (trendBias === 'Bearish' ? -15 : 0))));
-
-        let whaleLabel = 'Balanced';
-        if (whaleAccumScore >= 75) whaleLabel = 'Aggressive Accumulation (Heavy Bullish Spot Walls)';
-        else if (whaleAccumScore <= 35) whaleLabel = 'Aggressive Distribution (Heavy Bearish Overhead Icebergs)';
-        else whaleLabel = 'Strategic Absorption & Rebalancing';
-
-        // 7. EXCHANGE FLOW
-        const exchangeFlowValue = (seed % 2 === 0 ? -1 : 1) * (8e6 + (seed % 30) * 8e5); // negative is outflows (bullish), positive is inflows (bearish)
-        const stablecoinDepositIndex = 40 + (seed % 45); // 0-100, higher is more buying power
-        const flowTrend = exchangeFlowValue < 0 ? 'Net Outflows (Institutional Custody Lockup - Bullish)' : 'Net Inflows (Potential Spot Sell Pressure - Bearish)';
-
-        // 8. SENTIMENT AGGREGATION
-        const fearGreedScore = 45 + (seed % 40);
-        let fearGreedLabel = 'Neutral';
-        if (fearGreedScore >= 75) fearGreedLabel = 'Extreme Greed';
-        else if (fearGreedScore >= 55) fearGreedLabel = 'Greed';
-        else if (fearGreedScore <= 25) fearGreedLabel = 'Extreme Fear';
-        else if (fearGreedScore <= 45) fearGreedLabel = 'Fear';
-
-        const newsSentiment = 40 + (seed % 45); // 0-100
-        const socialSentiment = 35 + (seed % 55); // 0-100
-        const institutionalSentiment = 50 + (seed % 38); // 0-100
-
-        // ==============================================
-        // CORE EXPLANATIONS FOR TRADERS
-        // ==============================================
-        const explanations = {
-            institutions: this.explainInstitutions(cleanSymbol, trendBias, whaleFlowValue, exchangeFlowValue),
-            leverage: this.explainLeverage(estLeverage, leverageRisk),
-            funding: this.explainFunding(fundingValue, fundingBiasImpact),
-            liquidations: this.explainLiquidations(lastPrice, longSqueezePrice, shortSqueezePrice, squeezeRiskLevel)
+        const liquidation = {
+            available: liqs.length > 0,
+            observedCount: liqs.length,
+            observedLongUsd,
+            observedShortUsd,
+            clusters: [
+                { price: structLow, type: 'Structural Liquidity Reference (Swing Low)' },
+                { price: structHigh, type: 'Structural Liquidity Reference (Swing High)' }
+            ],
+            longSqueezePrice: structLow,
+            shortSqueezePrice: structHigh,
+            riskLevel
         };
 
-        // ==============================================
-        // DYNAMIC NARRATIVE OVERVIEW GENERATOR
-        // ==============================================
-        const narrative = this.generateNarrative(
-            cleanSymbol,
-            lastPrice,
-            oiValue,
-            oiTrend,
-            fundingValue,
-            lsRatio,
-            estLeverage,
-            squeezeRiskLevel,
-            whaleLabel,
-            explanations
-        );
+        // 5. ESTIMATED LEVERAGE (not provided by public Binance REST without paid analytics)
+        const estimatedLeverage = {
+            available: false,
+            value: null,
+            trend: 'Unavailable',
+            riskAssessment: 'Requires paid derivatives analytics provider'
+        };
+
+        // 6. TAKER FLOW (replaces fabricated Whale Activity with real Binance takerlongshortRatio)
+        const takerInput = liveDerivatives?.takerFlow;
+        let whaleActivity;
+        if (takerInput && takerInput.available) {
+            const ratio = takerInput.buySellRatio;
+            const buyVol = takerInput.buyVol;
+            const sellVol = takerInput.sellVol;
+            const netDelta = (buyVol !== null && sellVol !== null) ? buyVol - sellVol : null;
+            const scoreLabel = ratio > 1.1
+                ? 'Taker Buy Dominance'
+                : (ratio < 0.9 ? 'Taker Sell Dominance' : 'Balanced Taker Flow');
+            const normScore = Math.max(0, Math.min(100, Math.round((ratio / (ratio + 1)) * 100)));
+
+            whaleActivity = {
+                available: true,
+                flowValue: netDelta,
+                buyVol,
+                sellVol,
+                buySellRatio: ratio,
+                netAccumulationScore: normScore,
+                scoreLabel,
+                source: takerInput.source || 'binance-futures'
+            };
+        } else {
+            whaleActivity = {
+                available: false,
+                flowValue: null,
+                buyVol: null,
+                sellVol: null,
+                buySellRatio: null,
+                netAccumulationScore: null,
+                scoreLabel: 'No Live Taker Feed',
+                source: 'unavailable'
+            };
+        }
+
+        // 7. EXCHANGE ON-CHAIN FLOW (not available via free Binance REST)
+        const exchangeFlow = {
+            available: false,
+            flowValue: null,
+            stablecoinIndex: null,
+            trend: 'Requires paid on-chain provider'
+        };
+
+        // 8. SENTIMENT (Alternative.me Fear & Greed only; no fake news/social/institutional scores)
+        const fgAvailable = Boolean(fearGreed && fearGreed.available && typeof fearGreed.value === 'number');
+        const sentiment = {
+            fearGreedAvailable: fgAvailable,
+            fearGreedScore: fgAvailable ? fearGreed.value : null,
+            fearGreedLabel: fgAvailable ? fearGreed.label : 'Unavailable',
+            fearGreedSource: fgAvailable ? (fearGreed.source || 'alternative.me') : 'unavailable',
+            newsSentiment: null,
+            socialSentiment: null,
+            institutionalSentiment: null
+        };
+
+        const explanations = {
+            institutions: this.explainTakerFlow(cleanSymbol, whaleActivity),
+            leverage: 'Estimated market-wide leverage requires a third-party on-chain/derivatives analytics feed and is excluded rather than fabricated.',
+            funding: this.explainFunding(fundingRate),
+            liquidations: this.explainLiquidations(cleanSymbol, liquidation)
+        };
+
+        const narrative = this.generateNarrative(cleanSymbol, openInterest, fundingRate, longShortRatio, whaleActivity, sentiment);
 
         return {
             symbol,
-            openInterest: {
-                value: oiValue,
-                change24h: oiChange24h,
-                trend: oiTrend,
-                relationship: oiRelationship
-            },
-            fundingRate: {
-                value: fundingValue,
-                annualised: annualisedFunding,
-                trend: fundingTrend,
-                biasImpact: fundingBiasImpact
-            },
-            longShortRatio: {
-                ratio: lsRatio,
-                longsPct: longsPct,
-                shortsPct: shortsPct,
-                exchangeBreakdown,
-                trend: lsTrend
-            },
-            liquidation: {
-                clusters,
-                longSqueezePrice,
-                shortSqueezePrice,
-                riskLevel: squeezeRiskLevel
-            },
-            estimatedLeverage: {
-                value: estLeverage,
-                trend: leverageTrend,
-                riskAssessment: leverageRisk
-            },
-            whaleActivity: {
-                flowValue: whaleFlowValue,
-                buyVol: whaleBuyVol,
-                sellVol: whaleSellVol,
-                netAccumulationScore: whaleAccumScore,
-                scoreLabel: whaleLabel
-            },
-            exchangeFlow: {
-                flowValue: exchangeFlowValue,
-                stablecoinIndex: stablecoinDepositIndex,
-                trend: flowTrend
-            },
-            sentiment: {
-                fearGreedScore,
-                fearGreedLabel,
-                newsSentiment,
-                socialSentiment,
-                institutionalSentiment
-            },
+            available: openInterest.available || fundingRate.available || longShortRatio.available || whaleActivity.available,
+            openInterest,
+            fundingRate,
+            longShortRatio,
+            liquidation,
+            estimatedLeverage,
+            whaleActivity,
+            exchangeFlow,
+            sentiment,
             narrative,
             explanations
         };
@@ -238,45 +275,68 @@ export class DerivativesEngine {
     getDefaultMetrics(symbol) {
         return {
             symbol,
-            openInterest: { value: 500e6, change24h: 0, trend: 'Stable', relationship: 'Consolidation' },
-            fundingRate: { value: 0.01, annualised: 10.95, trend: 'Stable', biasImpact: 'Healthy' },
-            longShortRatio: { ratio: 1.0, longsPct: 50, shortsPct: 50, exchangeBreakdown: [], trend: 'Balanced' },
-            liquidation: { clusters: [], longSqueezePrice: 0, shortSqueezePrice: 0, riskLevel: 'Low' },
-            estimatedLeverage: { value: 10.0, trend: 'Stable', riskAssessment: 'Stable' },
-            whaleActivity: { flowValue: 0, buyVol: 0, sellVol: 0, netAccumulationScore: 50, scoreLabel: 'Balanced' },
-            exchangeFlow: { flowValue: 0, stablecoinIndex: 50, trend: 'Stable' },
-            sentiment: { fearGreedScore: 50, fearGreedLabel: 'Neutral', newsSentiment: 50, socialSentiment: 50, institutionalSentiment: 50 },
-            narrative: "Awaiting candle data feed to establish institutional derivatives intelligence reports...",
-            explanations: { institutions: "", leverage: "", funding: "", liquidations: "" }
+            available: false,
+            openInterest: { available: false, value: null, contracts: null, change24h: null, trend: 'Unavailable', relationship: 'Awaiting live feed', source: 'unavailable' },
+            fundingRate: { available: false, value: null, annualised: null, nextFundingTime: null, trend: 'Unavailable', biasImpact: 'Awaiting live feed', source: 'unavailable' },
+            longShortRatio: { available: false, ratio: null, longsPct: null, shortsPct: null, exchangeBreakdown: [], trend: 'Unavailable', source: 'unavailable' },
+            liquidation: { available: false, observedCount: 0, observedLongUsd: 0, observedShortUsd: 0, clusters: [], longSqueezePrice: null, shortSqueezePrice: null, riskLevel: 'Insufficient Data' },
+            estimatedLeverage: { available: false, value: null, trend: 'Unavailable', riskAssessment: 'Requires paid derivatives analytics provider' },
+            whaleActivity: { available: false, flowValue: null, buyVol: null, sellVol: null, buySellRatio: null, netAccumulationScore: null, scoreLabel: 'Unavailable', source: 'unavailable' },
+            exchangeFlow: { available: false, flowValue: null, stablecoinIndex: null, trend: 'Requires paid on-chain provider' },
+            sentiment: { fearGreedAvailable: false, fearGreedScore: null, fearGreedLabel: 'Unavailable', fearGreedSource: 'unavailable', newsSentiment: null, socialSentiment: null, institutionalSentiment: null },
+            narrative: 'Awaiting live Binance USDT-M Futures data feed...',
+            explanations: { institutions: '', leverage: '', funding: '', liquidations: '' }
         };
     }
 
-    explainInstitutions(coin, bias, whaleFlow, exchangeFlow) {
-        const absWhale = formatVolume(Math.abs(whaleFlow));
-        const whaleAction = whaleFlow < 0 ? 'discharging spot liquidity' : 'aggressively sweeping spot orderbooks';
-        const custodyAction = exchangeFlow < 0 ? 'moving coins into institutional cold wallets (rebuilding supply illiquidity)' : 'depositing spot collateral onto derivative exchanges (pre-hedging or planning distributions)';
-
-        return `Institutions trading ${coin} are currently engaged in active **${bias} portfolio accumulation**. Whale indicators show a net wallet migration index of **${whaleFlow > 0 ? '+' : ''}$${absWhale}**, suggesting major entities are ${whaleAction}. Simultaneously, the exchange flow shows a net **${exchangeFlow < 0 ? 'outflow' : 'inflow'} of $${formatVolume(Math.abs(exchangeFlow))}**, indicating players are ${custodyAction} to prepare for future volatility.`;
+    explainTakerFlow(coin, taker) {
+        if (!taker.available) {
+            return `Live Binance Futures taker buy/sell flow for ${coin} is currently unavailable. On-chain whale wallet tracking requires a dedicated provider and is not fabricated.`;
+        }
+        return `Verified Binance Futures 1H taker buy/sell ratio for ${coin} is **${taker.buySellRatio.toFixed(2)}** (**${taker.scoreLabel}**). Buy volume: ${taker.buyVol !== null ? formatVolume(taker.buyVol) : '---'} | Sell volume: ${taker.sellVol !== null ? formatVolume(taker.sellVol) : '---'}. Note: Exchange on-chain wallet flows require a separate paid provider.`;
     }
 
-    explainLeverage(leverage, risk) {
-        return `Estimated system leverage sits at an elevated **${leverage.toFixed(1)}x**, qualifying as **${risk}**. High estimated leverage ratios significantly multiply localized market fragility. Under these bounds, minor price movements of 1.2% to 1.8% can instantly trigger cascaded liquidations, forcing liquidators to force-execute market orders, which spikes slippage and accelerates momentum in the direction of the break.`;
+    explainFunding(funding) {
+        if (!funding.available) {
+            return 'Live perpetual funding rate is currently unavailable from Binance Futures.';
+        }
+        const sign = funding.value >= 0 ? '+' : '';
+        return `Verified Binance Futures funding rate is **${sign}${funding.value.toFixed(4)}%** (annualized: **${sign}${funding.annualised.toFixed(2)}%**). Assessment: **${funding.biasImpact}**.`;
     }
 
-    explainFunding(funding, impact) {
-        const isPos = funding >= 0;
-        const color = isPos ? 'positive' : 'negative';
-        return `The perpetual funding rate is currently **${isPos ? '+' : ''}${funding.toFixed(4)}%** (${color}). This translates to an annualized rate of **${(funding * 3 * 365).toFixed(2)}%**. The structural impact is evaluated as **${impact}**. High positive funding means longs are paying premium fees to maintain leverage, creating dynamic price drag and incentivizing mean-reverting arbitrageurs to suppress local rallies.`;
+    explainLiquidations(coin, liq) {
+        const refText = `Structural liquidity references from recent candle swings sit at **$${formatPrice(liq.longSqueezePrice)}** (swing low) and **$${formatPrice(liq.shortSqueezePrice)}** (swing high).`;
+        if (!liq.available) {
+            return `Listening to live Binance Futures \`!forceOrder\` liquidation stream for ${coin} (0 events recorded this session). ${refText}`;
+        }
+        return `Observed live session liquidations for ${coin}: **$${formatVolume(liq.observedLongUsd)}** longs liquidated, **$${formatVolume(liq.observedShortUsd)}** shorts liquidated across ${liq.observedCount} events. Squeeze risk: **${liq.riskLevel}**. ${refText}`;
     }
 
-    explainLiquidations(lastPrice, longSqueeze, shortSqueeze, level) {
-        return `Major retail stop hunt coordinates and liquidation boundaries are tightly clustered around local support and resistance zones. Long perpetual liquidations are highly concentrated near **$${formatPrice(longSqueeze)}** (1.5% below market), while short liquidations form a heavy ceiling cluster near **$${formatPrice(shortSqueeze)}** (1.8% above market). Proximity assessment registers a **${level}**; any high-volume probe into these regions will spark severe squeeze cascades.`;
-    }
+    generateNarrative(coin, oi, funding, ls, taker, sentiment) {
+        const parts = [];
+        if (oi.available) {
+            const chg = oi.change24h !== null ? `${oi.change24h >= 0 ? '+' : ''}${oi.change24h.toFixed(2)}%` : 'N/A';
+            parts.push(`${coin} Open Interest is $${formatVolume(oi.value)} (24h: ${chg}, ${oi.trend} — ${oi.relationship}).`);
+        } else {
+            parts.push(`${coin} live Open Interest is currently unavailable.`);
+        }
 
-    generateNarrative(coin, price, oi, oiTrend, funding, lsRatio, leverage, risk, whaleLabel, explanations) {
-        const isBullish = lsRatio > 1.0;
-        return `⚡ **INSTITUTIONAL FUTURES ANALYSIS:** ${coin} perp markets are in a highly reactive state with Open Interest at **$${formatVolume(oi)}** (currently **${oiTrend.toUpperCase()}** over 24H). Retail leverage is extremely dense at **${leverage.toFixed(1)}x**, which heavily biases the liquidation landscape. Whales are displaying **${whaleLabel}**, systematically placing heavy bids near local support coordinates.
+        if (funding.available) {
+            parts.push(`Funding rate is ${funding.value >= 0 ? '+' : ''}${funding.value.toFixed(4)}% (${funding.biasImpact}).`);
+        }
 
-Given the current funding rate of **${funding >= 0 ? '+' : ''}${funding.toFixed(4)}%**, ${isBullish ? 'leveraged longs are bearing high carry costs, leaving the trend vulnerable to long-squeeze sweeps' : 'bears are paying carry costs, increasing the risk of an explosive short squeeze if overhead resistance breaks'}. Traders should maintain high vigilance around the concentrated liquidation zones detailed below to capitalize on institutional hunt sweeps before the next major trend expansion leg.`;
+        if (ls.available) {
+            parts.push(`Binance global L/S account ratio is ${ls.ratio} (${ls.longsPct}% longs / ${ls.shortsPct}% shorts, ${ls.trend}).`);
+        }
+
+        if (taker.available) {
+            parts.push(`1H taker buy/sell ratio is ${taker.buySellRatio.toFixed(2)} (${taker.scoreLabel}).`);
+        }
+
+        if (sentiment.fearGreedAvailable) {
+            parts.push(`Crypto Fear & Greed Index (Alternative.me): ${sentiment.fearGreedScore}/100 (${sentiment.fearGreedLabel}).`);
+        }
+
+        return parts.join(' ');
     }
 }

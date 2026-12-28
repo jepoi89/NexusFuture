@@ -9,7 +9,9 @@ import {
     calculateBollingerBands,
     calculateSuperTrend,
     calculateParabolicSAR,
-    calculateIchimoku
+    calculateIchimoku,
+    calculateVWAPBands,
+    calculateKeltnerChannels
 } from './indicators.js';
 
 import { detectPatterns } from './patterns.js';
@@ -52,7 +54,9 @@ export class ChartManager {
             bb: false,
             supertrend: false,
             psar: false,
-            ichimoku: false
+            ichimoku: false,
+            vwapBands: true,
+            ttmSqueeze: false
         };
 
         // Track detected S/R, Supply/Demand, and Liquidity Zones
@@ -221,9 +225,10 @@ export class ChartManager {
      * @param {Array<object>} candles - List of historical candles
      * @param {string} symbol - The symbol associated with the candles
      */
-    setData(candles, symbol = '') {
+    setData(candles, symbol = '', timeframe = '15m') {
         this.cachedCandles = candles;
         this.cachedCandles.symbol = symbol;
+        this.currentTimeframe = timeframe;
         
         // Dynamic price precision: 4 decimals for standard coins, 8 decimals for tiny coins (< 0.01)
         if (candles.length > 0) {
@@ -261,7 +266,7 @@ export class ChartManager {
         }
 
         // 4. Run Smart Zones analysis & draw on chart
-        this.detectAndDrawSmartZones();
+        this.detectAndDrawSmartZones(timeframe);
 
         // 5. Compute and render Visible Range Volume Profile
         this.calculateAndDrawVolumeProfile();
@@ -402,14 +407,57 @@ export class ChartManager {
             renderLine('ichimoku_senkouA', ichi.senkouA, '#22c55e');
             renderLine('ichimoku_senkouB', ichi.senkouB, '#ef4444');
         }
+
+        // Session VWAP ±1σ / ±2σ Bands Overlay
+        if (this.activeIndicators.vwapBands) {
+            const vb = calculateVWAPBands(data);
+            const renderStyled = (key, values, color, lineWidth = 1, lineStyle = 0) => {
+                const lineData = data.map((c, i) => ({ time: c.time, value: values[i] }))
+                    .filter(pt => pt.value !== null && pt.value !== undefined);
+                const series = this.chart.addLineSeries({
+                    color, lineWidth, lineStyle,
+                    crosshairMarkerVisible: false,
+                    priceLineVisible: false
+                });
+                series.setData(lineData);
+                this.indicatorSeries[key] = series;
+            };
+            renderStyled('vwap_mid', vb.vwap, '#06b6d4', 1.5, 0);
+            renderStyled('vwap_u1', vb.upper1, 'rgba(6, 182, 212, 0.5)', 1, 2);
+            renderStyled('vwap_l1', vb.lower1, 'rgba(6, 182, 212, 0.5)', 1, 2);
+            renderStyled('vwap_u2', vb.upper2, 'rgba(245, 158, 11, 0.45)', 1, 3);
+            renderStyled('vwap_l2', vb.lower2, 'rgba(245, 158, 11, 0.45)', 1, 3);
+        }
+
+        // TTM Squeeze Reference (Keltner Channel 20, 1.5x ATR alongside Bollinger Bands 20, 2.0)
+        if (this.activeIndicators.ttmSqueeze) {
+            const kc = calculateKeltnerChannels(data, 20, 20, 1.5);
+            const bb = calculateBollingerBands(data, 20, 2);
+            const renderStyled = (key, values, color, lineStyle = 3) => {
+                const lineData = data.map((c, i) => ({ time: c.time, value: values[i] }))
+                    .filter(pt => pt.value !== null && pt.value !== undefined);
+                const series = this.chart.addLineSeries({
+                    color, lineWidth: 1, lineStyle,
+                    crosshairMarkerVisible: false,
+                    priceLineVisible: false
+                });
+                series.setData(lineData);
+                this.indicatorSeries[key] = series;
+            };
+            renderStyled('ttm_kc_u', kc.upper, 'rgba(236, 72, 153, 0.6)', 3);
+            renderStyled('ttm_kc_l', kc.lower, 'rgba(236, 72, 153, 0.6)', 3);
+            renderStyled('ttm_bb_u', bb.upper, 'rgba(168, 85, 247, 0.45)', 0);
+            renderStyled('ttm_bb_l', bb.lower, 'rgba(168, 85, 247, 0.45)', 0);
+        }
     }
 
     /**
      * Smart Support & Resistance Zone Detector
      */
-    detectAndDrawSmartZones() {
+    detectAndDrawSmartZones(timeframe = null) {
         const data = this.cachedCandles;
         if (data.length < 20) return;
+        const activeTf = timeframe || this.currentTimeframe || '15m';
 
         this.zoneSeriesObjects.forEach(obj => {
             try { this.chart.removeSeries(obj); } catch (e) {}
@@ -493,7 +541,7 @@ export class ChartManager {
                 confidence: Math.min(98, 60 + suppTouches * 7),
                 status: suppStatus,
                 volConfirmation: highestVolCandle.close > highestVolCandle.open ? "High Confidence" : "Moderate",
-                timeframeOrigin: "15m Chart"
+                timeframeOrigin: `${activeTf} Chart`
             },
             resistance: {
                 pivot: resPivot,
@@ -503,7 +551,7 @@ export class ChartManager {
                 confidence: Math.min(98, 55 + resTouches * 8),
                 status: resStatus,
                 volConfirmation: highestVolCandle.close < highestVolCandle.open ? "High Confidence" : "Moderate",
-                timeframeOrigin: "15m Chart"
+                timeframeOrigin: `${activeTf} Chart`
             },
             demand: { pivot: demandPivot, top: demandTop, bottom: demandBottom },
             supply: { pivot: supplyPivot, top: supplyTop, bottom: supplyBottom },
@@ -552,8 +600,9 @@ export class ChartManager {
             if (c.low < lowest) lowest = c.low;
         });
 
+        const priceRange = highest - lowest;
         const binCount = 12;
-        const binSize = (highest - lowest) / binCount;
+        const binSize = priceRange / binCount;
         const bins = Array.from({ length: binCount }, (_, i) => ({
             low: lowest + i * binSize,
             high: lowest + (i + 1) * binSize,
@@ -937,8 +986,19 @@ export class ChartManager {
             }
         }
 
-        // Apply consolidated markers to candleSeries
-        this.candleSeries.setMarkers(markers);
+        // Apply consolidated markers to candleSeries (filtered & sorted ascending by time)
+        const validMarkers = markers
+            .filter(m => m && Number.isFinite(m.time))
+            .sort((a, b) => a.time - b.time);
+        this.candleSeries.setMarkers(validMarkers);
+    }
+
+    /**
+     * Activate interactive manual drawing tool mode
+     */
+    startDrawingMode(mode) {
+        this.drawingMode = mode;
+        this.drawingPoints = [];
     }
 
     /**
@@ -1093,14 +1153,15 @@ export class ChartManager {
     }
 
     createArrow(pt1, pt2) {
+        const t1 = typeof pt1.time === 'object' ? pt1.time.timestamp : pt1.time;
+        const t2 = typeof pt2.time === 'object' ? pt2.time.timestamp : pt2.time;
+        if (t2 === t1) return;
+
         const arrowLine = this.chart.addLineSeries({
             color: '#fb7171',
             lineWidth: 2,
             priceLineVisible: false
         });
-
-        const t1 = typeof pt1.time === 'object' ? pt1.time.timestamp : pt1.time;
-        const t2 = typeof pt2.time === 'object' ? pt2.time.timestamp : pt2.time;
 
         const linePoints = [];
         this.cachedCandles.forEach(c => {
@@ -1150,14 +1211,15 @@ export class ChartManager {
     }
 
     createTrendLine(pt1, pt2) {
+        const t1 = typeof pt1.time === 'object' ? pt1.time.timestamp : pt1.time;
+        const t2 = typeof pt2.time === 'object' ? pt2.time.timestamp : pt2.time;
+        if (t2 === t1) return;
+
         const trendLine = this.chart.addLineSeries({
             color: '#fbbf24',
             lineWidth: 2,
             priceLineVisible: false
         });
-
-        const t1 = typeof pt1.time === 'object' ? pt1.time.timestamp : pt1.time;
-        const t2 = typeof pt2.time === 'object' ? pt2.time.timestamp : pt2.time;
 
         const linePoints = [];
         this.cachedCandles.forEach(c => {

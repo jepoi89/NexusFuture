@@ -11,30 +11,16 @@ import { AlertsManager } from './alerts.js';
 import { formatPrice, formatPercent, formatVolume, debounce } from './utils.js';
 import { DerivativesEngine } from './derivatives-engine.js';
 import { getEnrichedMetadata } from './token-metadata.js';
+import { PersonalAssistantUI } from './assistant.js';
+import {
+    TOKEN_CATALOG,
+    TOKEN_CATEGORIES,
+    QUICK_PIN_SYMBOLS,
+    filterTokenCatalog,
+    getAllCatalogSymbols
+} from './token-catalog.js';
 
-// Default layout configurations (Top 100 Cryptocurrency pairs with USDT)
-const POPULAR_WATCHLIST = [
-    'BTCUSDT', 'ETHUSDT', 'BNBUSDT', 'SOLUSDT', 'XRPUSDT',
-    'ADAUSDT', 'DOGEUSDT', 'AVAXUSDT', 'SHIBUSDT', 'DOTUSDT',
-    'POLUSDT', 'TONUSDT', 'LINKUSDT', 'TRXUSDT', 'LTCUSDT',
-    'NEARUSDT', 'SUIUSDT', 'PEPEUSDT', 'UNIUSDT', 'ICPUSDT',
-    'APTUSDT', 'HBARUSDT', 'XLMUSDT', 'IMXUSDT', 'GRTUSDT',
-    'FILUSDT', 'LDOUSDT', 'INJUSDT', 'VETUSDT', 'RENDERUSDT',
-    'WIFUSDT', 'MKRUSDT', 'OPUSDT', 'ARBUSDT', 'JUPUSDT',
-    'ATOMUSDT', 'THETAUSDT', 'FTMUSDT', 'KASUSDT', 'FETUSDT',
-    'PYTHUSDT', 'EGLDUSDT', 'BGBUSDT', 'ALGOUSDT', 'FLOKIUSDT',
-    'SEIUSDT', 'FLOWUSDT', 'BSVUSDT', 'BONKUSDT', 'STXUSDT',
-    'GALAUSDT', 'QNTUSDT', 'EOSUSDT', 'SANDUSDT', 'MANAUSDT',
-    'NEOUSDT', 'CHZUSDT', 'CRVUSDT', 'DYDXUSDT', 'MINAUSDT',
-    'RUNEUSDT', 'GNSUSDT', 'AAVEUSDT', 'AGIXUSDT', 'AKTUSDT',
-    'AXSUSDT', 'BEAMUSDT', 'BTTUSDT', 'CAKEUSDT', 'CELOUSDT',
-    'COMPUSDT', 'DGBUSDT', 'ENAUSDT', 'ENSUSDT', 'ENJUSDT',
-    'ETHFIUSDT', 'FDUSDUSDT', 'GASUSDT', 'GLMRUSDT', 'HOTUSDT',
-    'IOTXUSDT', 'JASMYUSDT', 'JTOUSDT', 'KAVAUSDT', 'KLAYUSDT',
-    'LPTUSDT', 'LRCUSDT', 'LUNAUSDT', 'OMUSDT', 'ONDOUSDT',
-    'PENDLEUSDT', 'QTUMUSDT', 'RAYUSDT', 'REEFUSDT', 'RONUSDT',
-    'RVNUSDT', 'STRKUSDT', 'TIAUSDT', 'WLDUSDT', 'YFIUSDT'
-];
+const POPULAR_WATCHLIST = getAllCatalogSymbols();
 
 class AppController {
     constructor() {
@@ -55,11 +41,16 @@ class AppController {
         this.candleConfirmed = false;
         this.countdownInterval = null;
 
-        // Cached lists and configurations
+        // Cached lists and live feeds (ZERO fake seeds or mock generators)
         this.tickersCache = [];
         this.cachedMtfData = null;
         this.currentNewsFeed = null;
         this.currentSentimentData = null;
+        this.latestDerivatives = null;
+        this.latestFearGreed = null;
+        this.fearGreedFetchedAt = 0;
+        this.observedLiquidations = [];
+        this.latestCandlesMeta = null;
         this.minAcceptableScore = 70; // User configurable threshold
 
         // Layout mode (compact, standard, pro)
@@ -72,40 +63,12 @@ class AppController {
         // AI Trade Journal Storage
         this.journal = JSON.parse(localStorage.getItem('nexus_trade_journal') || '[]');
 
-        // AI Triggered Signals Storage
+        // Markets panel filter state
+        this.marketSearchQuery = '';
+        this.activeMarketCategory = 'All';
+
+        // AI Triggered Signals Storage (starts empty until real live signals fire)
         this.signals = JSON.parse(localStorage.getItem('nexus_ai_triggered_signals') || '[]');
-        if (this.signals.length === 0) {
-            // Seed a couple of historical/active signals for reference
-            this.signals = [
-                {
-                    id: 'sig_seed_1',
-                    time: new Date(Date.now() - 3600000 * 2).toLocaleTimeString(),
-                    symbol: 'BTCUSDT',
-                    type: 'CONFIRMED BUY',
-                    price: 94800,
-                    score: 92,
-                    confidence: '95%',
-                    result: 'SUCCESS',
-                    stopLoss: 93500,
-                    takeProfit: 96200,
-                    direction: 'LONG'
-                },
-                {
-                    id: 'sig_seed_2',
-                    time: new Date(Date.now() - 3600000).toLocaleTimeString(),
-                    symbol: 'ETHUSDT',
-                    type: 'CONFIRMED SELL',
-                    price: 3250,
-                    score: -86,
-                    confidence: '91%',
-                    result: 'FAILED',
-                    stopLoss: 3290,
-                    takeProfit: 3180,
-                    direction: 'SHORT'
-                }
-            ];
-            localStorage.setItem('nexus_ai_triggered_signals', JSON.stringify(this.signals));
-        }
 
         this.init();
     }
@@ -156,8 +119,10 @@ class AppController {
             }
         }
 
-        // 1. Initialise UI Binding Events
+        // 1. Initialise UI Binding Events & render curated Crypto Markets catalog immediately
         this.bindEvents();
+        this.renderMarketsControls();
+        this.renderWatchlist(this.tickersCache);
 
         // 2. Load Watchlist side navigation panel
         try {
@@ -186,11 +151,44 @@ class AppController {
         // 5b. Render AI Signal History list
         this.renderSignalHistory();
 
-        // 6. Draw News list
+        // 6. Render honest news status (no mock news)
         this.renderNewsArticles();
 
-        // 7. Initialize Order Flow updates
-        this.startOrderFlowSimulations();
+        // 7. Initialize Personal AI Trading Assistant UI & hydrate SQLite journal if backend is running
+        this.assistantUI = new PersonalAssistantUI(this);
+        this.syncJournalFromBackend();
+    }
+
+    async syncJournalFromBackend() {
+        try {
+            const res = await fetch('/api/journal', { cache: 'no-store' });
+            if (!res.ok) return;
+            const { entries } = await res.json();
+            if (Array.isArray(entries) && entries.length > 0) {
+                this.journal = entries.map(e => ({
+                    id: e.id,
+                    date: (e.created_at || '').slice(0, 10),
+                    coin: e.symbol,
+                    timeframe: e.timeframe,
+                    recommendation: e.direction,
+                    confidence: e.confidence || '0%',
+                    quality: e.quality_score !== null && e.quality_score !== undefined ? String(e.quality_score) : '0',
+                    reason: e.entry_reason || '',
+                    entry: e.entry_price !== null ? `$${formatPrice(e.entry_price)}` : '--',
+                    stopLoss: e.stop_loss !== null ? `$${formatPrice(e.stop_loss)}` : '--',
+                    targets: e.tp1 !== null ? `$${formatPrice(e.tp1)}` : '--',
+                    outcome: e.outcome || 'OPEN',
+                    thesis: e.thesis || '',
+                    reasonEntry: e.entry_reason || '',
+                    reasonExit: e.exit_reason || '',
+                    lessonsLearned: e.lessons_learned || '',
+                    aiPostTradeReview: e.ai_review || ''
+                }));
+                this.renderJournalTable();
+            }
+        } catch (_err) {
+            // Static mode fallback uses localStorage journal
+        }
     }
 
     bindEvents() {
@@ -333,15 +331,93 @@ class AppController {
             favFilterBtn.addEventListener('click', () => {
                 this.showFavoritesOnly = !this.showFavoritesOnly;
                 if (this.showFavoritesOnly) {
+                    this.activeMarketCategory = 'Favorites';
                     favFilterBtn.classList.remove('text-gray-400');
-                    favFilterBtn.classList.add('text-yellow-500', 'bg-yellow-500/10');
+                    favFilterBtn.classList.add('text-yellow-400', 'bg-yellow-500/10');
                 } else {
-                    favFilterBtn.classList.remove('text-yellow-500', 'bg-yellow-500/10');
+                    if (this.activeMarketCategory === 'Favorites') this.activeMarketCategory = 'All';
+                    favFilterBtn.classList.remove('text-yellow-400', 'bg-yellow-500/10');
                     favFilterBtn.classList.add('text-gray-400');
                 }
+                this.renderMarketsControls();
                 this.renderWatchlist(this.tickersCache);
             });
         }
+
+        // Markets sidebar search & toggle & refresh
+        const marketsSearch = document.getElementById('marketsSearchInput');
+        if (marketsSearch) {
+            marketsSearch.addEventListener('input', debounce(() => {
+                this.marketSearchQuery = marketsSearch.value.trim();
+                this.renderWatchlist(this.tickersCache);
+            }, 150));
+        }
+
+        const marketsRefreshBtn = document.getElementById('marketsRefreshBtn');
+        if (marketsRefreshBtn) {
+            marketsRefreshBtn.addEventListener('click', () => {
+                this.refreshWatchlist();
+                this.showToast('Refreshing live market tickers...', 'info');
+            });
+        }
+
+        const toggleMarketsBtn = document.getElementById('toggleMarketsSidebarBtn');
+        if (toggleMarketsBtn) {
+            toggleMarketsBtn.addEventListener('click', () => {
+                document.body.classList.toggle('markets-collapsed');
+                setTimeout(() => {
+                    if (this.chartManager?.chart && this.chartManager?.container) {
+                        this.chartManager.chart.resize(
+                            this.chartManager.container.offsetWidth,
+                            this.chartManager.container.offsetHeight
+                        );
+                    }
+                }, 260);
+            });
+        }
+
+        const activePairPill = document.getElementById('activePairPill');
+        if (activePairPill) {
+            activePairPill.addEventListener('click', () => {
+                document.body.classList.remove('markets-collapsed');
+                document.getElementById('marketsSearchInput')?.focus();
+            });
+        }
+
+        // Header AI Coach button & Right-panel AI Coach quick buttons
+        const headerCoachBtn = document.getElementById('headerOpenCoachBtn');
+        if (headerCoachBtn) {
+            headerCoachBtn.addEventListener('click', () => this.assistantUI?.openModal());
+        }
+
+        const rightOpenFullCoachBtn = document.getElementById('rightOpenFullCoachBtn');
+        if (rightOpenFullCoachBtn) {
+            rightOpenFullCoachBtn.addEventListener('click', () => this.assistantUI?.openModal());
+        }
+
+        document.querySelectorAll('.right-quick-coach-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const prompt = btn.getAttribute('data-prompt') || '';
+                if (!this.assistantUI) return;
+                this.assistantUI.openModal();
+                this.assistantUI.switchTab('chat');
+                if (prompt === '__REVIEW_JOURNAL__') {
+                    this.assistantUI.reviewJournal();
+                } else if (prompt) {
+                    const input = document.getElementById('assistantChatInput');
+                    if (input) input.value = prompt;
+                    this.assistantUI.sendChat();
+                }
+            });
+        });
+
+        // Right Panel Segmented Tabs (Signal & Plan | Intel & MTF | AI Coach)
+        document.querySelectorAll('.right-panel-tab-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const tab = btn.getAttribute('data-right-tab');
+                this.switchRightPanelTab(tab);
+            });
+        });
 
         // Position size calculator inputs key bindings
         ['calcAccountSize', 'calcRiskPct'].forEach(id => {
@@ -654,19 +730,26 @@ class AppController {
         });
 
         // Register Global Connection statuses hooks
-        window.updateConnectionStatus = (isConnected, statusMessage) => {
-            const dot = document.getElementById('connectionStatusDot');
-            const txt = document.getElementById('connectionStatusText');
-            if (dot) {
-                if (isConnected) {
-                    dot.classList.add('bg-green-500');
-                    dot.classList.remove('bg-red-500');
-                } else {
-                    dot.classList.add('bg-red-500');
-                    dot.classList.remove('bg-green-500');
+        window.updateConnectionStatus = (isConnected, statusMessage, state = null) => {
+            const resolvedState = state || (isConnected ? 'connected' : 'disconnected');
+            const dotClass = resolvedState === 'connected'
+                ? 'bg-green-500'
+                : (resolvedState === 'connecting' || resolvedState === 'reconnecting' ? 'bg-amber-500' : 'bg-red-500');
+
+            ['connectionStatusDot', 'serverConnectionDot', 'liveMarketDot'].forEach(id => {
+                const dot = document.getElementById(id);
+                if (dot) {
+                    dot.classList.remove('bg-green-500', 'bg-amber-500', 'bg-red-500');
+                    dot.classList.add(dotClass);
                 }
-            }
+            });
+
+            const txt = document.getElementById('connectionStatusText');
             if (txt) txt.textContent = statusMessage;
+            const srvTxt = document.getElementById('serverStatusText');
+            if (srvTxt) srvTxt.textContent = resolvedState === 'connected' ? 'WS CONNECTED' : statusMessage;
+            const mktTxt = document.getElementById('liveMarketStatusText');
+            if (mktTxt) mktTxt.textContent = resolvedState === 'connected' ? 'LIVE FUTURES' : 'FEED OFFLINE';
         };
 
         // Register Alert trigger logs
@@ -879,25 +962,106 @@ class AppController {
         });
     }
 
+    switchRightPanelTab(tabName) {
+        document.querySelectorAll('.right-panel-tab-btn').forEach(b => {
+            const active = b.getAttribute('data-right-tab') === tabName;
+            b.classList.toggle('active', active);
+            b.classList.toggle('text-amber-400', active);
+            b.classList.toggle('border-amber-500', active);
+            b.classList.toggle('text-gray-400', !active);
+            b.classList.toggle('border-transparent', !active);
+        });
+        const map = { signal: 'rightTabSignal', intel: 'rightTabIntel', coach: 'rightTabCoach' };
+        Object.entries(map).forEach(([k, id]) => {
+            const el = document.getElementById(id);
+            if (!el) return;
+            if (k === tabName) el.classList.remove('hidden');
+            else el.classList.add('hidden');
+        });
+    }
+
+    showToast(message, type = 'info') {
+        const container = document.getElementById('nexusToastContainer');
+        if (!container) return;
+
+        const styles = {
+            success: 'bg-emerald-950/95 border-emerald-500/50 text-emerald-200',
+            error: 'bg-red-950/95 border-red-500/50 text-red-200',
+            warning: 'bg-amber-950/95 border-amber-500/50 text-amber-200',
+            info: 'bg-[#171c26]/95 border-[#2b3444] text-gray-200'
+        };
+        const toast = document.createElement('div');
+        toast.className = `nexus-toast pointer-events-auto border rounded-lg px-3.5 py-2.5 text-xs font-semibold shadow-2xl backdrop-blur ${styles[type] || styles.info}`;
+        toast.textContent = String(message || '');
+        container.appendChild(toast);
+
+        setTimeout(() => {
+            toast.style.opacity = '0';
+            toast.style.transition = 'opacity 0.2s ease';
+            setTimeout(() => toast.remove(), 220);
+        }, 3200);
+    }
+
+    renderMarketsControls() {
+        const quickPins = document.getElementById('marketsQuickPins');
+        if (quickPins) {
+            quickPins.innerHTML = QUICK_PIN_SYMBOLS.map(sym => {
+                const base = sym.replace('USDT', '');
+                const active = sym === this.currentSymbol;
+                return `<button data-quick-sym="${sym}" class="quick-pin-btn ${active ? 'active' : ''} text-[10px] font-bold px-2 py-0.5 rounded border border-[#232a36] bg-[#171c26] text-gray-300 hover:text-white hover:border-amber-500/40 transition flex-shrink-0">${base}</button>`;
+            }).join('');
+            quickPins.querySelectorAll('[data-quick-sym]').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    this.loadActiveSymbol(btn.getAttribute('data-quick-sym'));
+                });
+            });
+        }
+
+        const catTabs = document.getElementById('marketsCategoryTabs');
+        if (catTabs) {
+            catTabs.innerHTML = TOKEN_CATEGORIES.map(cat => {
+                const active = cat === this.activeMarketCategory;
+                const label = cat === 'Favorites' ? '★' : cat;
+                return `<button data-cat="${cat}" class="market-cat-pill ${active ? 'active' : ''} text-[10px] font-semibold px-2 py-0.5 rounded-full border border-[#232a36] bg-[#0a0d12] text-gray-400 hover:text-white hover:border-gray-600 transition whitespace-nowrap flex-shrink-0">${label}</button>`;
+            }).join('');
+            catTabs.querySelectorAll('[data-cat]').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const cat = btn.getAttribute('data-cat');
+                    this.activeMarketCategory = cat;
+                    this.showFavoritesOnly = cat === 'Favorites';
+                    this.renderMarketsControls();
+                    this.renderWatchlist(this.tickersCache);
+                });
+            });
+        }
+    }
+
     applyWorkspaceLayout(mode) {
         this.layoutMode = mode;
         localStorage.setItem('nexus_layout_mode', mode);
 
-        const leftSidebar = document.getElementById('watchlistSidebar');
-        const rightSidebar = document.querySelector('aside.w-80');
-        const bottomTabHeaders = document.getElementById('bottomTabHeaders');
+        const marketsSidebar = document.getElementById('marketsSidebar');
+        const rightSidebar = document.getElementById('workspaceRightColumn');
 
         if (mode === 'compact') {
-            if (leftSidebar) leftSidebar.style.width = '200px';
-            if (rightSidebar) rightSidebar.style.width = '240px';
+            if (marketsSidebar) marketsSidebar.style.width = '210px';
+            if (rightSidebar) rightSidebar.style.width = '280px';
         } else if (mode === 'pro') {
-            if (leftSidebar) leftSidebar.style.width = '340px';
-            if (rightSidebar) rightSidebar.style.width = '360px';
+            if (marketsSidebar) marketsSidebar.style.width = '290px';
+            if (rightSidebar) rightSidebar.style.width = '380px';
         } else {
-            // standard
-            if (leftSidebar) leftSidebar.style.width = '280px';
-            if (rightSidebar) rightSidebar.style.width = '320px';
+            if (marketsSidebar) marketsSidebar.style.width = '260px';
+            if (rightSidebar) rightSidebar.style.width = '330px';
         }
+
+        setTimeout(() => {
+            if (this.chartManager?.chart && this.chartManager?.container) {
+                this.chartManager.chart.resize(
+                    this.chartManager.container.offsetWidth,
+                    this.chartManager.container.offsetHeight
+                );
+            }
+        }, 260);
     }
 
     renderContextMenu(x, y) {
@@ -964,23 +1128,33 @@ class AppController {
      * Autocomplete list search options
      */
     async handleSearchInput() {
-        const input = document.getElementById('symbolSearchInput').value.trim().toUpperCase();
+        const inputEl = document.getElementById('symbolSearchInput');
+        const input = (inputEl?.value || '').trim().toLowerCase();
         const resultsDiv = document.getElementById('searchResults');
-        
+
         if (!input) {
             if (resultsDiv) resultsDiv.classList.add('hidden');
             return;
         }
 
-        const results = POPULAR_WATCHLIST.filter(pair => pair.includes(input));
-        
+        const results = TOKEN_CATALOG.filter(t =>
+            t.symbol.toLowerCase().includes(input) ||
+            t.base.toLowerCase().includes(input) ||
+            t.name.toLowerCase().includes(input) ||
+            t.category.toLowerCase().includes(input)
+        ).slice(0, 12);
+
         if (resultsDiv) {
             if (results.length === 0) {
                 resultsDiv.innerHTML = `<div class="p-3 text-xs text-gray-500">No trading pairs matched</div>`;
             } else {
-                resultsDiv.innerHTML = results.map(symbol => `
-                    <div class="px-3 py-2 text-xs text-gray-300 hover:bg-[#1e2329] hover:text-white cursor-pointer transition font-semibold" data-sym="${symbol}">
-                        ⚡ ${symbol} (USDT Futures Contract)
+                resultsDiv.innerHTML = results.map(t => `
+                    <div class="px-3 py-2 text-xs text-gray-200 hover:bg-[#171c26] hover:text-amber-400 cursor-pointer transition flex items-center justify-between" data-sym="${t.symbol}">
+                        <div>
+                            <span class="font-bold">${t.base}</span><span class="text-gray-500">/USDT</span>
+                            <span class="text-[10px] text-gray-400 ml-1.5">${t.name}</span>
+                        </div>
+                        <span class="text-[9px] px-1.5 py-0.5 rounded bg-[#0a0d12] border border-[#232a36] text-gray-400">${t.category}</span>
                     </div>
                 `).join('');
 
@@ -989,7 +1163,7 @@ class AppController {
                         const sym = el.getAttribute('data-sym');
                         this.loadActiveSymbol(sym);
                         resultsDiv.classList.add('hidden');
-                        document.getElementById('symbolSearchInput').value = '';
+                        if (inputEl) inputEl.value = '';
                     });
                 });
             }
@@ -1016,36 +1190,75 @@ class AppController {
         if (tag) tag.textContent = this.currentSymbol;
         const chartSym = document.getElementById('chartSymbol');
         if (chartSym) chartSym.textContent = this.currentSymbol;
+        this.renderWatchlist(this.tickersCache);
 
-        // Generate dynamic feeds for news & sentiment
-        this.currentNewsFeed = this.generateNewsFeed(this.currentSymbol);
-        this.currentSentimentData = this.generateSentimentData(this.currentSymbol);
+        // Reset live feeds when switching symbols
+        this.currentNewsFeed = null;
+        this.observedLiquidations = [];
+        this.latestDerivatives = null;
 
-        // Fetch Historical data
-        const candles = await this.binance.fetchKlines(this.currentSymbol, this.currentTimeframe);
-        
-        if (candles.length === 0) {
-            console.error('No historical candles returned for ' + this.currentSymbol);
+        // Fetch live Binance USDT-M Futures candles + derivatives + order book + Fear & Greed
+        const shouldRefreshFg = !this.latestFearGreed || (Date.now() - this.fearGreedFetchedAt > 5 * 60 * 1000);
+        const [candles, derivatives, orderBook, fg] = await Promise.all([
+            this.binance.fetchKlines(this.currentSymbol, this.currentTimeframe),
+            this.binance.fetchDerivativesSnapshot(this.currentSymbol),
+            this.binance.fetchOrderBookSnapshot(this.currentSymbol, 20),
+            shouldRefreshFg ? this.binance.fetchFearGreedIndex() : Promise.resolve(this.latestFearGreed)
+        ]);
+
+        this.latestDerivatives = derivatives;
+        if (shouldRefreshFg && fg) {
+            this.latestFearGreed = fg;
+            this.fearGreedFetchedAt = Date.now();
+        }
+        this.currentSentimentData = this.latestFearGreed;
+        this.latestCandlesMeta = candles.meta || null;
+
+        if (orderBook && orderBook.available) {
+            this.renderOrderBook(orderBook);
+        }
+
+        // Fail closed when live candles are unavailable
+        if (!candles || candles.length === 0 || (candles.meta && candles.meta.isLive === false)) {
+            console.warn('Live candles unavailable for ' + this.currentSymbol, candles?.meta?.error);
+            if (window.updateConnectionStatus) {
+                window.updateConnectionStatus(false, 'LIVE FEED UNAVAILABLE', 'disconnected');
+            }
+            const offlineDecision = this.aiEngine.analyze([], null, null, null, this.minAcceptableScore, {
+                timeframe: this.currentTimeframe,
+                dataMeta: candles?.meta || { isLive: false, error: 'Live exchange candles unavailable.' },
+                symbol: this.currentSymbol
+            });
+            this.latestDecision = offlineDecision;
+            const recText = document.getElementById('aiRecText');
+            const recDesc = document.getElementById('aiRecDesc');
+            if (recText) recText.textContent = 'DATA UNAVAILABLE';
+            if (recDesc) recDesc.textContent = offlineDecision.recommendationSummary;
+            const oiEl = document.getElementById('topOpenInterest');
+            const fundingEl = document.getElementById('topFundingRate');
+            if (oiEl) oiEl.textContent = '---';
+            if (fundingEl) fundingEl.textContent = '---';
+            this.updateDerivativesUI(offlineDecision);
             return;
         }
 
-        // Update the cached ticker price for this symbol in tickersCache so the watchlist matches!
+        // Update cached ticker price from latest live candle
         if (this.tickersCache && this.tickersCache.length > 0) {
             const cachedTicker = this.tickersCache.find(t => t.symbol.toUpperCase() === this.currentSymbol.toUpperCase());
-            if (cachedTicker && candles.length > 0) {
+            if (cachedTicker) {
                 cachedTicker.lastPrice = candles[candles.length - 1].close;
                 this.renderWatchlist(this.tickersCache);
             }
         }
 
-        // Render chart candles
+        // Render chart candles with active timeframe
         candles.symbol = this.currentSymbol;
-        this.chartManager.setData(candles, this.currentSymbol);
+        this.chartManager.setData(candles, this.currentSymbol, this.currentTimeframe);
 
         // Run multi-timeframe evaluation
         await this.runMtfAnalysis();
 
-        // Run Market Intelligence evaluation
+        // Run deterministic Market Intelligence evaluation
         this.runAiEvaluation(candles);
 
         // Populate S/R prices in upper summary bar
@@ -1067,67 +1280,77 @@ class AppController {
             if (resSt) resSt.textContent = `${zones.resistance.status} (${zones.resistance.touches} Touch)`;
         }
 
-        // Populate Open Interest & Funding Rate
+        // Populate real Open Interest & Funding Rate (or '---' when unavailable)
         const oiEl = document.getElementById('topOpenInterest');
         const fundingEl = document.getElementById('topFundingRate');
-        if (oiEl && this.currentSentimentData) {
-            oiEl.textContent = `$${formatVolume(this.currentSentimentData.openInterest)}`;
+        if (oiEl) {
+            oiEl.textContent = derivatives?.openInterest?.available && derivatives.openInterest.usdValue !== null
+                ? `$${formatVolume(derivatives.openInterest.usdValue)}`
+                : '---';
         }
-        if (fundingEl && this.currentSentimentData) {
-            const fRate = this.currentSentimentData.fundingRate;
-            fundingEl.textContent = `${fRate > 0 ? '+' : ''}${fRate.toFixed(4)}%`;
-        }
-
-        // Populate top high/low/volume immediately from candles
-        if (candles.length > 0) {
-            const lastCandle = candles[candles.length - 1];
-            const highEl = document.getElementById('top24hHigh');
-            const lowEl = document.getElementById('top24hLow');
-            const volEl = document.getElementById('top24hVol');
-
-            if (highEl) highEl.textContent = formatPrice(lastCandle.close * 1.025);
-            if (lowEl) lowEl.textContent = formatPrice(lastCandle.close * 0.975);
-            if (volEl) volEl.textContent = `$${formatVolume(lastCandle.volume * lastCandle.close * 15)}`;
+        if (fundingEl) {
+            if (derivatives?.fundingRate?.available && typeof derivatives.fundingRate.valuePct === 'number') {
+                const fRate = derivatives.fundingRate.valuePct;
+                fundingEl.textContent = `${fRate > 0 ? '+' : ''}${fRate.toFixed(4)}%`;
+                fundingEl.className = fRate >= 0 ? 'font-mono text-green-400 font-semibold' : 'font-mono text-red-400 font-semibold';
+            } else {
+                fundingEl.textContent = '---';
+            }
         }
 
-        // Populate Liquidation panel values
+        // Populate real 24h High/Low/Vol from Binance Futures ticker cache
+        const cachedTicker24h = this.tickersCache.find(t => t.symbol.toUpperCase() === this.currentSymbol);
+        const highEl = document.getElementById('top24hHigh');
+        const lowEl = document.getElementById('top24hLow');
+        const volEl = document.getElementById('top24hVol');
+        if (cachedTicker24h) {
+            if (highEl) highEl.textContent = formatPrice(cachedTicker24h.highPrice);
+            if (lowEl) lowEl.textContent = formatPrice(cachedTicker24h.lowPrice);
+            if (volEl) volEl.textContent = `$${formatVolume(cachedTicker24h.quoteVolume)}`;
+        } else {
+            if (highEl) highEl.textContent = '---';
+            if (lowEl) lowEl.textContent = '---';
+            if (volEl) volEl.textContent = '---';
+        }
+
+        // Populate real Liquidation panel baseline (live session forceOrder events)
+        this.renderLiquidationSummary();
+
+        // Update token general info (verified Binance Futures row only)
         const lastCandle = candles[candles.length - 1];
-        const liqLongs = document.getElementById('liqLongs');
-        const liqShorts = document.getElementById('liqShorts');
-        const liqHighCluster = document.getElementById('liqHighCluster');
-        const liqBullHunt = document.getElementById('liqBullHunt');
-        const liqBearHunt = document.getElementById('liqBearHunt');
-
-        if (liqLongs) liqLongs.textContent = `$${formatVolume(lastCandle.volume * lastCandle.close * 0.08)}`;
-        if (liqShorts) liqShorts.textContent = `$${formatVolume(lastCandle.volume * lastCandle.close * 0.05)}`;
-        if (liqHighCluster) liqHighCluster.textContent = `$${formatPrice(lastCandle.close * 0.985)}`;
-        if (liqBullHunt) liqBullHunt.textContent = `$${formatPrice(lastCandle.close * 0.991)}`;
-        if (liqBearHunt) liqBearHunt.textContent = `$${formatPrice(lastCandle.close * 1.009)}`;
-
-        // Update token general info and exchanges markets
         this.updateTokenInfoTab(this.currentSymbol, lastCandle ? lastCandle.close : null);
 
-        // Establish Stream connection
-        this.binance.connectLiveStream(
-            this.currentSymbol,
-            this.currentTimeframe,
-            (tick) => {
-                if (tick.symbol && tick.symbol.toUpperCase() !== this.currentSymbol.toUpperCase()) {
-                    console.log(`Discarding mismatched live tick: tick symbol ${tick.symbol} vs current ${this.currentSymbol}`);
-                    return;
-                }
+        // Establish combined Binance Futures WebSocket stream
+        this.binance.connectLiveStream(this.currentSymbol, this.currentTimeframe, {
+            onCandleUpdate: (tick) => {
+                if (tick.symbol && tick.symbol.toUpperCase() !== this.currentSymbol.toUpperCase()) return;
                 this.chartManager.updateData(tick);
                 this.onLiveCandleTick(tick);
             },
-            (ticker) => {
-                if (ticker.symbol && ticker.symbol.toUpperCase() !== this.currentSymbol.toUpperCase()) {
-                    console.log(`Discarding mismatched live ticker: ticker symbol ${ticker.symbol} vs current ${this.currentSymbol}`);
-                    return;
-                }
+            onTickerUpdate: (ticker) => {
+                if (ticker.symbol && ticker.symbol.toUpperCase() !== this.currentSymbol.toUpperCase()) return;
                 this.onLiveTickerTick(ticker);
             },
-            lastCandle ? lastCandle.close : null
-        );
+            onDepthUpdate: (depth) => {
+                if (depth.symbol && depth.symbol.toUpperCase() !== this.currentSymbol.toUpperCase()) return;
+                this.renderOrderBook(depth);
+            },
+            onAggTrade: (trade) => {
+                if (trade.symbol && trade.symbol.toUpperCase() !== this.currentSymbol.toUpperCase()) return;
+                this.handleLiveAggTrade(trade);
+            },
+            onLiquidation: (liq) => {
+                if (liq.symbol && liq.symbol.toUpperCase() !== this.currentSymbol.toUpperCase()) return;
+                this.observedLiquidations.push(liq);
+                if (this.observedLiquidations.length > 200) this.observedLiquidations.shift();
+                this.renderLiquidationSummary();
+            },
+            onStatusChange: (state, message) => {
+                if (window.updateConnectionStatus) {
+                    window.updateConnectionStatus(state === 'connected', message, state);
+                }
+            }
+        });
 
         this.startCandleCountdown();
     }
@@ -1140,173 +1363,110 @@ class AppController {
         this.tickersCache = tickers;
         this.renderWatchlist(tickers);
         this.renderHeatmap(tickers);
+        this.renderLiveInsightsMarquee(tickers);
+    }
+
+    renderLiveInsightsMarquee(tickers) {
+        const marquee = document.getElementById('liveInsightsMarquee');
+        if (!marquee) return;
+        if (!tickers || tickers.length === 0) {
+            marquee.innerHTML = `<span class="flex items-center"><span class="w-1 h-1 bg-red-500 rounded-full mr-1.5"></span>BINANCE FUTURES FEED UNAVAILABLE</span>`;
+            return;
+        }
+        const sorted = [...tickers].sort((a, b) => Math.abs(b.priceChangePercent) - Math.abs(a.priceChangePercent)).slice(0, 6);
+        marquee.innerHTML = sorted.map(t => {
+            const isUp = t.priceChangePercent >= 0;
+            const dot = isUp ? 'bg-green-500' : 'bg-red-500';
+            const sign = isUp ? '+' : '';
+            return `<span class="flex items-center"><span class="w-1 h-1 ${dot} rounded-full mr-1.5"></span>${t.symbol} 24H: ${sign}${t.priceChangePercent.toFixed(2)}% • VOL $${formatVolume(t.quoteVolume)}</span>`;
+        }).join('');
     }
 
     renderWatchlist(tickers) {
         const container = document.getElementById('watchlistContainer');
         if (!container) return;
 
-        if (tickers.length === 0) {
-            container.innerHTML = `<div class="p-4 text-xs text-center text-gray-500">Error loading tickers. Check connection.</div>`;
+        const tickersMap = new Map();
+        (tickers || []).forEach(t => {
+            if (t && t.symbol) tickersMap.set(t.symbol.toUpperCase(), t);
+        });
+
+        const sortVal = document.getElementById('watchlistSortSelect')?.value || 'volume';
+        const items = filterTokenCatalog(TOKEN_CATALOG, tickersMap, {
+            query: this.marketSearchQuery,
+            category: this.activeMarketCategory,
+            favorites: this.favorites,
+            sortBy: sortVal
+        });
+
+        const countBadge = document.getElementById('marketsCountBadge');
+        if (countBadge) countBadge.textContent = String(items.length);
+
+        const statusBar = document.getElementById('marketsFeedStatus');
+        if (statusBar) {
+            if (!tickers || tickers.length === 0) {
+                statusBar.classList.remove('hidden');
+                statusBar.innerHTML = `<span class="text-amber-400">Live prices offline — showing ${TOKEN_CATALOG.length} tradeable pairs</span>`;
+            } else {
+                statusBar.classList.add('hidden');
+            }
+        }
+
+        // Update active highlight on quick pins
+        document.querySelectorAll('[data-quick-sym]').forEach(btn => {
+            btn.classList.toggle('active', btn.getAttribute('data-quick-sym') === this.currentSymbol);
+        });
+
+        if (items.length === 0) {
+            container.innerHTML = `<div class="p-6 text-xs text-center text-gray-500">No tokens match your filter.</div>`;
             return;
         }
 
-        let rendered = [...tickers];
-
-        // Filter by Favorites
-        if (this.showFavoritesOnly) {
-            rendered = rendered.filter(item => this.favorites.includes(item.symbol));
-        }
-
-        // Apply Sorting Select value
-        const sortVal = document.getElementById('watchlistSortSelect')?.value || 'volume';
-        if (sortVal === 'volume') {
-            rendered.sort((a, b) => b.quoteVolume - a.quoteVolume);
-        } else if (sortVal === 'volatility') {
-            rendered.sort((a, b) => {
-                const spreadA = a.lowPrice > 0 ? ((a.highPrice - a.lowPrice) / a.lowPrice) * 100 : 0;
-                const spreadB = b.lowPrice > 0 ? ((b.highPrice - b.lowPrice) / b.lowPrice) * 100 : 0;
-                return spreadB - spreadA;
-            });
-        } else if (sortVal === 'ai_score') {
-            rendered.sort((a, b) => {
-                const scoreA = 30 + (a.symbol.charCodeAt(1) % 66);
-                const scoreB = 30 + (b.symbol.charCodeAt(1) % 66);
-                return scoreB - scoreA;
-            });
-        } else if (sortVal === 'bull_prob') {
-            rendered.sort((a, b) => {
-                const probA = a.symbol.charCodeAt(0) % 100;
-                const probB = b.symbol.charCodeAt(0) % 100;
-                return probB - probA;
-            });
-        } else if (sortVal === 'market_cap') {
-            rendered.sort((a, b) => b.lastPrice * 1e7 - a.lastPrice * 1e7);
-        } else if (sortVal === 'alphabetical') {
-            rendered.sort((a, b) => a.symbol.localeCompare(b.symbol));
-        }
-
-        const getSparklineSvg = (symbol, isBullish) => {
-            const pts = [];
-            let val = 50;
-            const count = 10;
-            for (let i = 0; i < count; i++) {
-                const charCode = symbol.charCodeAt(i % symbol.length);
-                const noise = (charCode % 12) - 6;
-                const trend = isBullish ? (i * 2.2) : (-i * 2.2);
-                val = Math.max(10, Math.min(90, val + noise + trend));
-                pts.push(`${i * 9},${100 - val}`);
-            }
-            const color = isBullish ? '#0ecb81' : '#f6465d';
-            return `
-                <svg class="w-14 h-5 inline-block opacity-85" viewBox="0 0 90 100">
-                    <polyline fill="none" stroke="${color}" stroke-width="2.5" points="${pts.join(' ')}" />
-                </svg>
-            `;
-        };
-
-        // Generate dynamic Watchlist Intelligence breakout alert logs
-        let watchlistIntelligenceHtml = '';
-        const highVols = rendered.filter(t => ((t.symbol.charCodeAt(0) % 15) / 10 + 0.5) > 1.35).slice(0, 2);
-        if (highVols.length > 0) {
-            watchlistIntelligenceHtml = `
-                <div class="m-2.5 p-2 rounded bg-amber-500/10 border border-amber-500/20 text-[10px] space-y-1 shadow-[0_0_10px_rgba(240,185,11,0.05)]">
-                    <span class="text-amber-500 font-bold block uppercase tracking-wider flex items-center justify-between">
-                        <span class="flex items-center space-x-1">
-                            <span>⚡ Watchlist Intelligence</span>
-                        </span>
-                        <span class="text-[8px] bg-amber-500/20 px-1 py-0.2 rounded font-normal uppercase animate-pulse">Live scanning</span>
-                    </span>
-                    <div class="text-gray-300 space-y-0.5">
-                        ${highVols.map(t => {
-                            const coin = t.symbol.replace('USDT', '');
-                            const actionType = t.priceChangePercent > 0 ? 'Demand Zone Squeeze' : 'Supply Zone Selloff';
-                            const rv = ((t.symbol.charCodeAt(0) % 15) / 10 + 0.5).toFixed(2);
-                            return `<div class="flex justify-between"><span><strong>${coin}</strong>: ${actionType}</span><span class="font-mono text-amber-400 font-bold">RVOL ${rv}x</span></div>`;
-                        }).join('')}
-                    </div>
-                </div>
-            `;
-        }
-
-        const itemsHtml = rendered.map(item => {
-            const isBullish = item.priceChangePercent >= 0;
-            const changeColor = isBullish ? 'text-[#0ecb81]' : 'text-[#f6465d]';
-            const changeSign = isBullish ? '+' : '';
-            const volumeStr = formatVolume(item.quoteVolume);
-            const isFav = this.favorites.includes(item.symbol);
-
-            const rvol = ((item.symbol.charCodeAt(0) % 15) / 10 + 0.5).toFixed(2);
-            const aiScore = 30 + (item.symbol.charCodeAt(1) % 66);
-
-            let trendStrength = "Consolidation";
-            let trendBgClass = "bg-gray-800/40 border border-gray-700/40";
-            let trendTextColor = "text-gray-400";
-            if (item.priceChangePercent > 3) {
-                trendStrength = "Strong Bull";
-                trendBgClass = "bg-green-950/40 border border-green-800/40";
-                trendTextColor = "text-green-400";
-            } else if (item.priceChangePercent > 0) {
-                trendStrength = "Weak Bull";
-                trendBgClass = "bg-emerald-950/20 border border-emerald-800/20";
-                trendTextColor = "text-emerald-400";
-            } else if (item.priceChangePercent < -3) {
-                trendStrength = "Strong Bear";
-                trendBgClass = "bg-red-950/40 border border-red-800/40";
-                trendTextColor = "text-red-400";
-            } else if (item.priceChangePercent < 0) {
-                trendStrength = "Weak Bear";
-                trendBgClass = "bg-rose-950/20 border border-rose-800/20";
-                trendTextColor = "text-rose-400";
-            }
-
-            const sparklineSvg = getSparklineSvg(item.symbol, isBullish);
+        const itemsHtml = items.map(item => {
+            const isActive = item.symbol === this.currentSymbol;
+            const isUp = item.hasLive && item.priceChangePercent >= 0;
+            const changeColor = !item.hasLive
+                ? 'text-gray-500'
+                : (isUp ? 'text-[#0ecb81]' : 'text-[#f6465d]');
+            const changeText = !item.hasLive || item.priceChangePercent === null
+                ? '--'
+                : `${isUp ? '+' : ''}${item.priceChangePercent.toFixed(2)}%`;
+            const priceText = item.hasLive ? formatPrice(item.lastPrice) : '---';
+            const volText = item.hasLive ? `$${formatVolume(item.quoteVolume)}` : 'Offline';
 
             return `
-                <div data-sym="${item.symbol}" class="p-3 border-b border-gray-800/60 hover:bg-[#1e2329] cursor-pointer transition duration-150 relative flex flex-col space-y-1.5">
-                    <!-- Row 1: Symbol, Favorite Star, Price, 24H % -->
-                    <div class="flex items-center justify-between">
-                        <div class="flex items-center space-x-1.5">
-                            <button class="favorite-star-btn text-gray-500 hover:text-yellow-500 transition" data-fav-sym="${item.symbol}">
-                                <i data-lucide="star" class="w-3.5 h-3.5 ${isFav ? 'text-yellow-500 fill-yellow-500' : ''}"></i>
-                            </button>
-                            <span class="font-bold text-xs tracking-wide text-white">${item.symbol}</span>
-                        </div>
-                        <div class="text-right flex items-center space-x-1.5">
-                            <span class="font-semibold text-xs tracking-wider" id="price-watchlist-${item.symbol}">${formatPrice(item.lastPrice)}</span>
-                            <span class="text-[9px] font-bold ${changeColor}">${changeSign}${item.priceChangePercent.toFixed(2)}%</span>
-                        </div>
-                    </div>
-
-                    <!-- Row 2: Vol & RVOL -->
-                    <div class="flex items-center justify-between text-[10px] text-gray-400">
-                        <div>
-                            Vol: <span class="text-gray-200 font-mono font-medium">$${volumeStr}</span>
-                        </div>
-                        <div>
-                            RVOL: <span class="text-blue-400 font-mono font-bold">${rvol}x</span>
+                <div data-sym="${item.symbol}" class="market-row ${isActive ? 'market-row-active' : ''} px-2.5 py-2 border-b border-[#1b2230] cursor-pointer flex items-center justify-between gap-2 tabular-nums">
+                    <div class="flex items-center space-x-1.5 min-w-0">
+                        <button class="favorite-star-btn text-gray-600 hover:text-yellow-400 transition flex-shrink-0" data-fav-sym="${item.symbol}" title="Favorite">
+                            <i data-lucide="star" class="w-3 h-3 ${item.isFavorite ? 'text-yellow-400 fill-yellow-400' : ''}"></i>
+                        </button>
+                        <div class="min-w-0">
+                            <div class="flex items-center space-x-1">
+                                <span class="font-bold text-[11px] text-white">${item.base}</span>
+                                <span class="text-[9px] text-gray-500">/USDT</span>
+                            </div>
+                            <div class="flex items-center space-x-1 text-[9px] text-gray-500 truncate">
+                                <span class="truncate">${item.name}</span>
+                                <span>•</span>
+                                <span class="text-gray-600">${item.category}</span>
+                            </div>
                         </div>
                     </div>
-
-                    <!-- Row 3: Trend Strength, AI Score & Sparkline -->
-                    <div class="flex items-center justify-between">
-                        <div class="flex items-center space-x-1.5">
-                            <span class="text-[9px] px-1 py-0.5 rounded font-bold ${trendBgClass} ${trendTextColor}">${trendStrength}</span>
-                            <span class="text-[9px] px-1 py-0.5 rounded font-bold bg-amber-500/10 text-amber-500 border border-amber-500/20">AI: ${aiScore}</span>
-                        </div>
-                        <div class="flex items-center">
-                            ${sparklineSvg}
+                    <div class="text-right flex-shrink-0">
+                        <div class="font-mono font-semibold text-[11px] text-gray-100" id="price-watchlist-${item.symbol}">${priceText}</div>
+                        <div class="flex items-center justify-end space-x-1.5 text-[9px] font-mono">
+                            <span class="font-bold ${changeColor}">${changeText}</span>
+                            <span class="text-gray-500">${volText}</span>
                         </div>
                     </div>
                 </div>
             `;
         }).join('');
 
-        container.innerHTML = watchlistIntelligenceHtml + itemsHtml;
+        container.innerHTML = itemsHtml;
 
-        lucide.createIcons();
+        if (typeof lucide !== 'undefined') lucide.createIcons();
 
-        // Bind clicks to swap assets
         container.querySelectorAll('[data-sym]').forEach(card => {
             card.addEventListener('click', (e) => {
                 if (e.target.closest('.favorite-star-btn')) return;
@@ -1315,7 +1475,6 @@ class AppController {
             });
         });
 
-        // Bind clicks to favorite stars
         container.querySelectorAll('[data-fav-sym]').forEach(btn => {
             btn.addEventListener('click', (e) => {
                 e.stopPropagation();
@@ -1346,14 +1505,22 @@ class AppController {
         if (tick.symbol && tick.symbol.toUpperCase() !== this.currentSymbol.toUpperCase()) {
             return;
         }
+        // Track exchange-confirmed candle closure strictly from kline.x
+        this.candleConfirmed = Boolean(tick.isClosed);
+
         const candles = [...this.chartManager.cachedCandles];
         candles.symbol = this.chartManager.cachedCandles.symbol || this.currentSymbol;
+        candles.meta = this.latestCandlesMeta;
         this.runAiEvaluation(candles);
+
+        if (tick.isClosed) {
+            this.runMtfAnalysis();
+        }
 
         // Track and resolve live signals
         this.trackAndResolveSignals(this.currentSymbol, tick.close);
 
-        // Update token general info and exchanges markets
+        // Update token general info
         this.updateTokenInfoTab(this.currentSymbol, tick.close);
 
         // Update tags
@@ -1374,28 +1541,17 @@ class AppController {
                 tag.textContent = `${isBullish ? '+' : ''}${ticker.changePercent.toFixed(2)}%`;
             }
 
-            // Update top system header values
+            // Use real 24h High/Low/QuoteVolume from WS ticker payload (never price * 1.03)
             const highEl = document.getElementById('top24hHigh');
             const lowEl = document.getElementById('top24hLow');
             const volEl = document.getElementById('top24hVol');
-            if (highEl) highEl.textContent = formatPrice(ticker.price * 1.03);
-            if (lowEl) lowEl.textContent = formatPrice(ticker.price * 0.97);
-            if (volEl) volEl.textContent = `$${formatVolume(ticker.volume * ticker.price)}`;
-
-            // Update Open Interest & Funding Rate with small fluctuations
-            const oiEl = document.getElementById('topOpenInterest');
-            const fundingEl = document.getElementById('topFundingRate');
-            if (oiEl && this.currentSentimentData) {
-                const fluctuation = (Math.random() - 0.5) * 50000;
-                oiEl.textContent = `$${formatVolume(this.currentSentimentData.openInterest + fluctuation)}`;
-            }
-            if (fundingEl && this.currentSentimentData) {
-                const fluctuation = (Math.random() - 0.5) * 0.0002;
-                const fRate = this.currentSentimentData.fundingRate + fluctuation;
-                fundingEl.textContent = `${fRate > 0 ? '+' : ''}${fRate.toFixed(4)}%`;
+            if (highEl && Number.isFinite(ticker.highPrice)) highEl.textContent = formatPrice(ticker.highPrice);
+            if (lowEl && Number.isFinite(ticker.lowPrice)) lowEl.textContent = formatPrice(ticker.lowPrice);
+            if (volEl) {
+                const qVol = Number.isFinite(ticker.quoteVolume) ? ticker.quoteVolume : ticker.volume * ticker.price;
+                volEl.textContent = `$${formatVolume(qVol)}`;
             }
 
-            // Update token general info and exchanges markets on active symbol tick
             this.updateTokenInfoTab(this.currentSymbol, ticker.price);
         }
 
@@ -1458,11 +1614,16 @@ class AppController {
         }
 
         const mtf = this.cachedMtfData;
-        const news = this.currentNewsFeed || this.generateNewsFeed(this.currentSymbol);
-        const sentiment = this.currentSentimentData || this.generateSentimentData(this.currentSymbol);
+        const news = this.currentNewsFeed; // null unless live news API wired
+        const sentiment = this.latestFearGreed;
         const minQuality = this.minAcceptableScore;
 
-        const decision = this.aiEngine.analyze(candles, mtf, news, sentiment, minQuality);
+        const decision = this.aiEngine.analyze(candles, mtf, news, sentiment, minQuality, {
+            timeframe: this.currentTimeframe,
+            derivativesData: this.latestDerivatives,
+            dataMeta: this.latestCandlesMeta || candles.meta,
+            symbol: this.currentSymbol
+        });
 
         // Update score texts
         const techScoreLabel = document.getElementById('technicalScoreLabel');
@@ -1580,22 +1741,79 @@ class AppController {
             }).join('');
         }
 
-        // Invalidation statement upgrade
+        // Invalidation statement upgrade (dynamic timeframe)
         const invalidationEl = document.getElementById('aiInvalidationText');
         if (invalidationEl) {
+            const tfUp = this.currentTimeframe.toUpperCase();
             invalidationEl.textContent = decision.recommendation.includes('Long') ?
-                `Bullish setup invalidates immediately on a 15-minute candle closing below the recent demand swing low boundary support line at $${formatPrice(decision.layers.marketStructure.swingLow)} with high volume.` :
-                `Bearish setup invalidates immediately on a 15-minute candle closing above the recent resistance swing high boundary level at $${formatPrice(decision.layers.marketStructure.swingHigh)} on expanding buying activity.`;
+                `Bullish setup invalidates on a closed ${tfUp} candle below swing low support at $${formatPrice(decision.layers.marketStructure.swingLow)}.` :
+                `Bearish setup invalidates on a closed ${tfUp} candle above swing high resistance at $${formatPrice(decision.layers.marketStructure.swingHigh)}.`;
         }
 
         // Expected Move estimation metrics
-        const curAtr = decision.layers.volatility.atr;
+        const curAtr = decision.layers.volatility.atr || 0;
         const expPrice = document.getElementById('expPriceMove');
         const expVol = document.getElementById('expVolatility');
         const expDur = document.getElementById('expDuration');
-        if (expPrice) expPrice.textContent = `±$${(curAtr * 1.5).toFixed(1)}`;
-        if (expVol) expVol.textContent = `${decision.layers.volatility.rating}`;
-        if (expDur) expDur.textContent = `${decision.layers.volatility.rating.includes('High') ? '1.5 Hours' : '6 Hours'}`;
+        if (expPrice) expPrice.textContent = `±$${formatPrice(curAtr * 1.5)}`;
+        if (expVol) expVol.textContent = `${decision.layers.volatility.rating || '---'}`;
+        if (expDur) expDur.textContent = `${(decision.layers.volatility.rating || '').includes('High') ? '1.5 Hours' : '6 Hours'}`;
+
+        // High-Probability Edge Strip (CVD Flow, VWAP Stretch Z-Score, TTM Squeeze)
+        const ind = decision.indicators || {};
+        const edgeCvd = document.getElementById('edgeCvdVal');
+        if (edgeCvd) {
+            const div = ind.cvdDivergence || 'None';
+            if (div === 'Bullish Absorption') {
+                edgeCvd.textContent = 'BULL ABSORB';
+                edgeCvd.className = 'font-black text-[#0ecb81] text-[9px] font-mono block truncate';
+            } else if (div === 'Bearish Exhaustion') {
+                edgeCvd.textContent = 'BEAR EXHAUST';
+                edgeCvd.className = 'font-black text-[#f6465d] text-[9px] font-mono block truncate';
+            } else if (typeof ind.cvdDelta === 'number') {
+                edgeCvd.textContent = `${ind.cvdDelta >= 0 ? 'Δ+' : 'Δ'}${formatVolume(ind.cvdDelta)}`;
+                edgeCvd.className = ind.cvdDelta >= 0
+                    ? 'font-bold text-[#0ecb81] text-[9px] font-mono block truncate'
+                    : 'font-bold text-[#f6465d] text-[9px] font-mono block truncate';
+            } else {
+                edgeCvd.textContent = '--';
+                edgeCvd.className = 'font-bold text-gray-400 text-[9px] font-mono block truncate';
+            }
+        }
+
+        const edgeVwap = document.getElementById('edgeVwapVal');
+        if (edgeVwap) {
+            if (typeof ind.vwapZScore === 'number' && Number.isFinite(ind.vwapZScore)) {
+                const z = ind.vwapZScore;
+                const tag = Math.abs(z) > 2 ? 'STRETCH' : (Math.abs(z) <= 1 ? 'FAIR' : 'TREND');
+                edgeVwap.textContent = `${z >= 0 ? '+' : ''}${z.toFixed(1)}σ ${tag}`;
+                edgeVwap.className = Math.abs(z) > 2
+                    ? 'font-black text-amber-400 text-[9px] font-mono block truncate tabular-nums'
+                    : (Math.abs(z) <= 1
+                        ? 'font-bold text-[#0ecb81] text-[9px] font-mono block truncate tabular-nums'
+                        : 'font-bold text-cyan-400 text-[9px] font-mono block truncate tabular-nums');
+            } else {
+                edgeVwap.textContent = '--';
+            }
+        }
+
+        const edgeSq = document.getElementById('edgeSqueezeVal');
+        if (edgeSq) {
+            const st = ind.ttmState || 'NORMAL';
+            if (st === 'FIRED_BULL') {
+                edgeSq.textContent = 'FIRED BULL';
+                edgeSq.className = 'font-black text-[#0ecb81] text-[9px] font-mono block truncate';
+            } else if (st === 'FIRED_BEAR') {
+                edgeSq.textContent = 'FIRED BEAR';
+                edgeSq.className = 'font-black text-[#f6465d] text-[9px] font-mono block truncate';
+            } else if (st === 'SQUEEZE_ON') {
+                edgeSq.textContent = 'SQUEEZE ON';
+                edgeSq.className = 'font-black text-amber-400 text-[9px] font-mono block truncate';
+            } else {
+                edgeSq.textContent = 'NORMAL';
+                edgeSq.className = 'font-bold text-gray-400 text-[9px] font-mono block truncate';
+            }
+        }
 
         // Render Probabilities
         this.renderProbabilities(decision.probabilities);
@@ -1606,13 +1824,15 @@ class AppController {
         // Sync and execute risk profile calculations
         this.renderRiskManagement(decision.tradePlan, decision.tradeQuality, decision.tradeQualityRating, decision.trendStrength, decision.volatilityRating, decision.riskLevel);
 
-        // Check user alerts for trigger matching
+        // Check user alerts with REAL calculated indicator values
         const lastIndex = candles.length - 1;
         const currentClose = candles[lastIndex].close;
         const technicalData = {
-            rsi: candles[lastIndex].close, // fallback
+            rsi: decision.indicators?.rsi14 ?? null,
+            macdCross: decision.indicators?.macdCross || 'none',
+            ema9_20Cross: decision.indicators?.ema9_20Cross || 'none',
             score: decision.score,
-            confidence: parseInt(decision.confidence)
+            confidence: parseInt(decision.confidence, 10) || 0
         };
         this.alerts.checkAlerts(this.currentSymbol, currentClose, technicalData);
 
@@ -1882,219 +2102,153 @@ class AppController {
         const baseSymbol = this.currentSymbol.toUpperCase().replace('USDT', '');
         const candles = this.chartManager.cachedCandles;
 
-        // Perform derivatives analysis
-        const der = this.derivativesEngine.analyze(this.currentSymbol, candles);
+        // Perform derivatives analysis strictly from verified live payloads
+        const der = this.derivativesEngine.analyze(
+            this.currentSymbol,
+            candles,
+            this.latestDerivatives,
+            this.latestFearGreed,
+            this.observedLiquidations
+        );
 
-        // Update elements of tabContentDerivatives
-        const derNarrativeText = document.getElementById('derNarrativeText');
-        if (derNarrativeText) derNarrativeText.textContent = der.narrative;
+        const setText = (id, text, className = null) => {
+            const el = document.getElementById(id);
+            if (!el) return;
+            el.textContent = text;
+            if (className !== null) el.className = className;
+        };
 
-        const derExplainInstitutions = document.getElementById('derExplainInstitutions');
-        if (derExplainInstitutions) derExplainInstitutions.innerHTML = der.explanations.institutions;
+        setText('derNarrativeText', der.narrative);
+        const setHtml = (id, html) => { const el = document.getElementById(id); if (el) el.innerHTML = html; };
+        setHtml('derExplainInstitutions', der.explanations.institutions);
+        setHtml('derExplainLeverage', der.explanations.leverage);
+        setHtml('derExplainFunding', der.explanations.funding);
+        setHtml('derExplainLiquidations', der.explanations.liquidations);
 
-        const derExplainLeverage = document.getElementById('derExplainLeverage');
-        if (derExplainLeverage) derExplainLeverage.innerHTML = der.explanations.leverage;
-
-        const derExplainFunding = document.getElementById('derExplainFunding');
-        if (derExplainFunding) derExplainFunding.innerHTML = der.explanations.funding;
-
-        const derExplainLiquidations = document.getElementById('derExplainLiquidations');
-        if (derExplainLiquidations) derExplainLiquidations.innerHTML = der.explanations.liquidations;
-
-        const derOIVal = document.getElementById('derOIVal');
-        if (derOIVal) derOIVal.textContent = `$${formatVolume(der.openInterest.value)}`;
-
-        const derOIChange = document.getElementById('derOIChange');
-        if (derOIChange) {
-            const ch = der.openInterest.change24h;
-            derOIChange.textContent = `${ch >= 0 ? '+' : ''}${ch.toFixed(2)}%`;
-            derOIChange.className = ch >= 0 ? 'font-bold font-mono text-green-500' : 'font-bold font-mono text-red-500';
+        // Open Interest
+        if (der.openInterest.available && der.openInterest.value !== null) {
+            setText('derOIVal', `$${formatVolume(der.openInterest.value)}`);
+            if (der.openInterest.change24h !== null) {
+                const ch = der.openInterest.change24h;
+                setText('derOIChange', `${ch >= 0 ? '+' : ''}${ch.toFixed(2)}%`, ch >= 0 ? 'font-bold font-mono text-green-500' : 'font-bold font-mono text-red-500');
+            } else {
+                setText('derOIChange', 'N/A', 'font-bold font-mono text-gray-400');
+            }
+            setText('derOITrend', der.openInterest.trend, der.openInterest.trend === 'Rising' ? 'font-bold text-green-500' : (der.openInterest.trend === 'Falling' ? 'font-bold text-red-500' : 'font-bold text-gray-400'));
+        } else {
+            setText('derOIVal', '---');
+            setText('derOIChange', 'N/A', 'font-bold font-mono text-gray-500');
+            setText('derOITrend', 'Unavailable', 'font-bold text-gray-500');
         }
+        setText('derOIRelationship', der.openInterest.relationship);
 
-        const derOITrend = document.getElementById('derOITrend');
-        if (derOITrend) {
-            derOITrend.textContent = der.openInterest.trend;
-            derOITrend.className = der.openInterest.trend === 'Rising' ? 'font-bold text-green-500' : 'font-bold text-red-500';
-        }
-
-        const derFundingVal = document.getElementById('derFundingVal');
-        if (derFundingVal) {
+        // Funding Rate
+        if (der.fundingRate.available && der.fundingRate.value !== null) {
             const f = der.fundingRate.value;
-            derFundingVal.textContent = `${f >= 0 ? '+' : ''}${f.toFixed(4)}%`;
-            derFundingVal.className = f >= 0 ? 'font-extrabold text-base font-mono text-green-400' : 'font-extrabold text-base font-mono text-red-400';
+            setText('derFundingVal', `${f >= 0 ? '+' : ''}${f.toFixed(4)}%`, f >= 0 ? 'font-extrabold text-base font-mono text-green-400' : 'font-extrabold text-base font-mono text-red-400');
+            setText('derFundingAnnualised', `${der.fundingRate.annualised >= 0 ? '+' : ''}${der.fundingRate.annualised.toFixed(2)}%`, f >= 0 ? 'font-bold text-green-400 font-mono' : 'font-bold text-red-400 font-mono');
+            setText('derFundingTrend', der.fundingRate.trend, 'font-bold text-gray-300');
+        } else {
+            setText('derFundingVal', '---', 'font-extrabold text-base font-mono text-gray-500');
+            setText('derFundingAnnualised', 'N/A', 'font-bold text-gray-500 font-mono');
+            setText('derFundingTrend', 'Unavailable', 'font-bold text-gray-500');
         }
+        setText('derFundingBiasImpact', der.fundingRate.biasImpact);
 
-        const derFundingAnnualised = document.getElementById('derFundingAnnualised');
-        if (derFundingAnnualised) {
-            const f = der.fundingRate.value;
-            derFundingAnnualised.textContent = `${(f * 3 * 365).toFixed(2)}%`;
-            derFundingAnnualised.className = f >= 0 ? 'font-bold text-green-400 font-mono' : 'font-bold text-red-400 font-mono';
-        }
-
-        const derFundingTrend = document.getElementById('derFundingTrend');
-        if (derFundingTrend) {
-            derFundingTrend.textContent = der.fundingRate.trend;
-            derFundingTrend.className = der.fundingRate.trend === 'Increasing' ? 'font-bold text-green-500' : 'font-bold text-red-500';
-        }
-
-        const derOIRelationship = document.getElementById('derOIRelationship');
-        if (derOIRelationship) derOIRelationship.textContent = der.openInterest.relationship;
-
-        const derFundingBiasImpact = document.getElementById('derFundingBiasImpact');
-        if (derFundingBiasImpact) derFundingBiasImpact.textContent = der.fundingRate.biasImpact;
-
-        const derLSRatioVal = document.getElementById('derLSRatioVal');
-        if (derLSRatioVal) derLSRatioVal.textContent = der.longShortRatio.ratio;
-
-        const derLSTrend = document.getElementById('derLSTrend');
-        if (derLSTrend) {
-            derLSTrend.textContent = der.longShortRatio.trend;
-            derLSTrend.className = der.longShortRatio.trend.includes('Longs') ? 'text-green-500 font-bold' : 'text-red-500 font-bold';
-        }
-
+        // Long/Short Ratio
         const derLSLongsBar = document.getElementById('derLSLongsBar');
-        if (derLSLongsBar) derLSLongsBar.style.width = `${der.longShortRatio.longsPct}%`;
-
         const derLSShortsBar = document.getElementById('derLSShortsBar');
-        if (derLSShortsBar) derLSShortsBar.style.width = `${der.longShortRatio.shortsPct}%`;
-
-        const derLSLongsPct = document.getElementById('derLSLongsPct');
-        if (derLSLongsPct) derLSLongsPct.textContent = `${der.longShortRatio.longsPct}%`;
-
-        const derLSShortsPct = document.getElementById('derLSShortsPct');
-        if (derLSShortsPct) derLSShortsPct.textContent = `${der.longShortRatio.shortsPct}%`;
-
-        const derLeverageVal = document.getElementById('derLeverageVal');
-        if (derLeverageVal) derLeverageVal.textContent = `${der.estimatedLeverage.value.toFixed(1)}x`;
-
-        const derLeverageTrend = document.getElementById('derLeverageTrend');
-        if (derLeverageTrend) derLeverageTrend.textContent = der.estimatedLeverage.trend;
-
-        const derLeverageRisk = document.getElementById('derLeverageRisk');
-        if (derLeverageRisk) {
-            derLeverageRisk.textContent = der.estimatedLeverage.riskAssessment;
-            derLeverageRisk.className = der.estimatedLeverage.value > 15 ? 'text-red-400 font-bold' : 'text-green-400 font-bold';
+        if (der.longShortRatio.available && der.longShortRatio.ratio !== null) {
+            setText('derLSRatioVal', der.longShortRatio.ratio.toFixed(2));
+            setText('derLSTrend', der.longShortRatio.trend, der.longShortRatio.trend.includes('Longs') ? 'text-green-500 font-bold' : (der.longShortRatio.trend.includes('Shorts') ? 'text-red-500 font-bold' : 'text-gray-400 font-bold'));
+            if (derLSLongsBar) derLSLongsBar.style.width = `${der.longShortRatio.longsPct}%`;
+            if (derLSShortsBar) derLSShortsBar.style.width = `${der.longShortRatio.shortsPct}%`;
+            setText('derLSLongsPct', `${der.longShortRatio.longsPct}%`);
+            setText('derLSShortsPct', `${der.longShortRatio.shortsPct}%`);
+        } else {
+            setText('derLSRatioVal', '---');
+            setText('derLSTrend', 'Unavailable', 'text-gray-500 font-bold');
+            if (derLSLongsBar) derLSLongsBar.style.width = '50%';
+            if (derLSShortsBar) derLSShortsBar.style.width = '50%';
+            setText('derLSLongsPct', '--');
+            setText('derLSShortsPct', '--');
         }
 
-        const derWhaleFlow = document.getElementById('derWhaleFlow');
-        if (derWhaleFlow) {
+        // Estimated Leverage (unavailable without paid provider)
+        setText('derLeverageVal', der.estimatedLeverage.available ? `${der.estimatedLeverage.value.toFixed(1)}x` : 'N/A');
+        setText('derLeverageTrend', der.estimatedLeverage.trend);
+        setText('derLeverageRisk', der.estimatedLeverage.riskAssessment, 'text-gray-400 font-bold');
+
+        // Taker Flow (replaces fabricated whale flow)
+        if (der.whaleActivity.available) {
             const flow = der.whaleActivity.flowValue;
-            derWhaleFlow.textContent = `${flow >= 0 ? '+' : ''}$${formatVolume(flow)}`;
-            derWhaleFlow.className = flow >= 0 ? 'font-bold font-mono text-green-400 text-xs' : 'font-bold font-mono text-red-400 text-xs';
+            if (flow !== null) {
+                setText('derWhaleFlow', `${flow >= 0 ? '+' : ''}${formatVolume(flow)}`, flow >= 0 ? 'font-bold font-mono text-green-400 text-xs' : 'font-bold font-mono text-red-400 text-xs');
+            } else {
+                setText('derWhaleFlow', `Ratio ${der.whaleActivity.buySellRatio.toFixed(2)}`, 'font-bold font-mono text-amber-400 text-xs');
+            }
+            setText('derWhaleBuyVol', der.whaleActivity.buyVol !== null ? formatVolume(der.whaleActivity.buyVol) : 'N/A');
+            setText('derWhaleSellVol', der.whaleActivity.sellVol !== null ? formatVolume(der.whaleActivity.sellVol) : 'N/A');
+            setText('derWhaleScore', `${der.whaleActivity.netAccumulationScore}/100`);
+            setText('derWhaleScoreLabel', der.whaleActivity.scoreLabel);
+        } else {
+            setText('derWhaleFlow', 'N/A', 'font-bold font-mono text-gray-500 text-xs');
+            setText('derWhaleBuyVol', 'N/A');
+            setText('derWhaleSellVol', 'N/A');
+            setText('derWhaleScore', 'N/A');
+            setText('derWhaleScoreLabel', 'No Live Taker Feed');
         }
 
-        const derWhaleBuyVol = document.getElementById('derWhaleBuyVol');
-        if (derWhaleBuyVol) derWhaleBuyVol.textContent = `$${formatVolume(der.whaleActivity.buyVol)}`;
-
-        const derWhaleSellVol = document.getElementById('derWhaleSellVol');
-        if (derWhaleSellVol) derWhaleSellVol.textContent = `$${formatVolume(der.whaleActivity.sellVol)}`;
-
-        const derWhaleScore = document.getElementById('derWhaleScore');
-        if (derWhaleScore) derWhaleScore.textContent = `${der.whaleActivity.netAccumulationScore}/100`;
-
-        const derWhaleScoreLabel = document.getElementById('derWhaleScoreLabel');
-        if (derWhaleScoreLabel) derWhaleScoreLabel.textContent = der.whaleActivity.scoreLabel;
-
-        const derExchangeFlow = document.getElementById('derExchangeFlow');
-        if (derExchangeFlow) {
-            const flow = der.exchangeFlow.flowValue;
-            derExchangeFlow.textContent = `${flow >= 0 ? '+' : ''}$${formatVolume(flow)}`;
-            derExchangeFlow.className = flow < 0 ? 'font-bold font-mono text-green-400' : 'font-bold font-mono text-red-400';
-        }
-
-        const derStablecoinIndex = document.getElementById('derStablecoinIndex');
-        if (derStablecoinIndex) derStablecoinIndex.textContent = `${der.exchangeFlow.stablecoinIndex}/100`;
-
-        const derExchangeFlowTrend = document.getElementById('derExchangeFlowTrend');
-        if (derExchangeFlowTrend) derExchangeFlowTrend.textContent = der.exchangeFlow.trend;
+        // Exchange On-Chain Flow (not available on free Binance API)
+        setText('derExchangeFlow', 'N/A', 'font-bold font-mono text-gray-500');
+        setText('derStablecoinIndex', 'N/A');
+        setText('derExchangeFlowTrend', der.exchangeFlow.trend);
 
         const derExchangeMatrix = document.getElementById('derExchangeMatrix');
         if (derExchangeMatrix) {
-            derExchangeMatrix.innerHTML = der.longShortRatio.exchangeBreakdown.map(ex => `
-                <div class="flex justify-between items-center py-0.5 border-b border-gray-800/40">
-                    <span class="text-gray-400 font-bold">${ex.exchange}:</span>
-                    <span class="text-white font-bold">${ex.ratio} <span class="text-[9px] text-gray-500">(${ex.longs}% / ${ex.shorts}%)</span></span>
-                </div>
-            `).join('');
+            if (der.longShortRatio.exchangeBreakdown.length === 0) {
+                derExchangeMatrix.innerHTML = `<div class="text-[10px] text-gray-500 italic">No live exchange L/S data available.</div>`;
+            } else {
+                derExchangeMatrix.innerHTML = der.longShortRatio.exchangeBreakdown.map(ex => `
+                    <div class="flex justify-between items-center py-0.5 border-b border-gray-800/40">
+                        <span class="text-gray-400 font-bold">${ex.exchange}:</span>
+                        <span class="text-white font-bold">${ex.ratio} <span class="text-[9px] text-gray-500">(${ex.longs}% / ${ex.shorts}%)</span></span>
+                    </div>
+                `).join('');
+            }
         }
 
-        // Update elements of tabContentSentimentDashboard
-        const sentFGLim = document.getElementById('sentFGLim');
-        if (sentFGLim) {
-            sentFGLim.textContent = der.sentiment.fearGreedLabel.toUpperCase();
-            sentFGLim.className = der.sentiment.fearGreedScore >= 55 ?
-                'text-[9px] bg-green-500/10 text-green-400 px-1.5 py-0.5 rounded border border-green-500/20' :
-                'text-[9px] bg-red-500/10 text-red-400 px-1.5 py-0.5 rounded border border-red-500/20';
-        }
-
-        const sentFGScore = document.getElementById('sentFGScore');
-        if (sentFGScore) sentFGScore.textContent = der.sentiment.fearGreedScore;
-
+        // Sentiment Dashboard — Alternative.me Fear & Greed only; honest N/A for others
         const sentFGBar = document.getElementById('sentFGBar');
-        if (sentFGBar) sentFGBar.style.width = `${der.sentiment.fearGreedScore}%`;
-
-        const sentFGTrend = document.getElementById('sentFGTrend');
-        if (sentFGTrend) sentFGTrend.textContent = der.sentiment.fearGreedScore > 50 ? 'Greed Expansion' : 'Fear Decompression';
-
-        const sentNewsLabel = document.getElementById('sentNewsLabel');
-        if (sentNewsLabel) {
-            const isBull = der.sentiment.newsSentiment > 55;
-            sentNewsLabel.textContent = isBull ? 'BULLISH' : 'NEUTRAL';
-            sentNewsLabel.className = isBull ?
-                'text-[9px] bg-blue-500/10 text-blue-400 px-1.5 py-0.5 rounded border border-blue-500/20' :
-                'text-[9px] bg-gray-500/10 text-gray-400 px-1.5 py-0.5 rounded border border-gray-500/20';
+        if (der.sentiment.fearGreedAvailable) {
+            setText('sentFGLim', der.sentiment.fearGreedLabel.toUpperCase(),
+                der.sentiment.fearGreedScore >= 55
+                    ? 'text-[9px] bg-green-500/10 text-green-400 px-1.5 py-0.5 rounded border border-green-500/20'
+                    : 'text-[9px] bg-red-500/10 text-red-400 px-1.5 py-0.5 rounded border border-red-500/20');
+            setText('sentFGScore', String(der.sentiment.fearGreedScore));
+            if (sentFGBar) sentFGBar.style.width = `${der.sentiment.fearGreedScore}%`;
+            setText('sentFGTrend', `${der.sentiment.fearGreedLabel} (Alternative.me)`);
+        } else {
+            setText('sentFGLim', 'UNAVAILABLE', 'text-[9px] bg-gray-500/10 text-gray-400 px-1.5 py-0.5 rounded border border-gray-500/20');
+            setText('sentFGScore', '--');
+            if (sentFGBar) sentFGBar.style.width = '0%';
+            setText('sentFGTrend', 'Live Fear & Greed feed unavailable');
         }
 
-        const sentNewsScore = document.getElementById('sentNewsScore');
-        if (sentNewsScore) sentNewsScore.textContent = `${der.sentiment.newsSentiment}%`;
+        ['sentNewsBar', 'sentSocialBar', 'sentInstBar'].forEach(id => {
+            const bar = document.getElementById(id);
+            if (bar) bar.style.width = '0%';
+        });
+        setText('sentNewsLabel', 'NO FEED', 'text-[9px] bg-gray-500/10 text-gray-400 px-1.5 py-0.5 rounded border border-gray-500/20');
+        setText('sentNewsScore', 'N/A');
+        setText('sentSocialLabel', 'NO FEED', 'text-[9px] bg-gray-500/10 text-gray-400 px-1.5 py-0.5 rounded border border-gray-500/20');
+        setText('sentSocialScore', 'N/A');
+        setText('sentInstLabel', 'NO FEED', 'text-[9px] bg-gray-500/10 text-gray-400 px-1.5 py-0.5 rounded border border-gray-500/20');
+        setText('sentInstScore', 'N/A');
 
-        const sentNewsBar = document.getElementById('sentNewsBar');
-        if (sentNewsBar) sentNewsBar.style.width = `${der.sentiment.newsSentiment}%`;
-
-        const sentSocialLabel = document.getElementById('sentSocialLabel');
-        if (sentSocialLabel) {
-            const isGreed = der.sentiment.socialSentiment > 55;
-            sentSocialLabel.textContent = isGreed ? 'GREED' : 'BALANCED';
-            sentSocialLabel.className = isGreed ?
-                'text-[9px] bg-purple-500/10 text-purple-400 px-1.5 py-0.5 rounded border border-purple-500/20' :
-                'text-[9px] bg-gray-500/10 text-gray-400 px-1.5 py-0.5 rounded border border-gray-500/20';
-        }
-
-        const sentSocialScore = document.getElementById('sentSocialScore');
-        if (sentSocialScore) sentSocialScore.textContent = `${der.sentiment.socialSentiment}%`;
-
-        const sentSocialBar = document.getElementById('sentSocialBar');
-        if (sentSocialBar) sentSocialBar.style.width = `${der.sentiment.socialSentiment}%`;
-
-        const sentInstLabel = document.getElementById('sentInstLabel');
-        if (sentInstLabel) {
-            const isAcc = der.sentiment.institutionalSentiment > 55;
-            sentInstLabel.textContent = isAcc ? 'ACCUMULATING' : 'REBALANCING';
-            sentInstLabel.className = isAcc ?
-                'text-[9px] bg-green-500/10 text-green-400 px-1.5 py-0.5 rounded border border-green-500/20' :
-                'text-[9px] bg-yellow-500/10 text-yellow-400 px-1.5 py-0.5 rounded border border-yellow-500/20';
-        }
-
-        const sentInstScore = document.getElementById('sentInstScore');
-        if (sentInstScore) sentInstScore.textContent = `${der.sentiment.institutionalSentiment}%`;
-
-        const sentInstBar = document.getElementById('sentInstBar');
-        if (sentInstBar) sentInstBar.style.width = `${der.sentiment.institutionalSentiment}%`;
-
-        const sentNewsExplainer = document.getElementById('sentNewsExplainer');
-        if (sentNewsExplainer) {
-            sentNewsExplainer.textContent = `Synthesizing Bloomberg and Reuters news headlines for ${baseSymbol}. Relative news assessment settles on a ${der.sentiment.newsSentiment > 50 ? 'positive forward momentum' : 'defensive risk-monitoring posture'} with heavy emphasis on stablecoin supply injections.`;
-        }
-
-        const sentSocialExplainer = document.getElementById('sentSocialExplainer');
-        if (sentSocialExplainer) {
-            sentSocialExplainer.textContent = `Monitoring community chat volume and sentiment on X, Reddit, and Telegram for ${baseSymbol}. Engagement is currently at ${der.sentiment.socialSentiment > 50 ? 'heightened retail greed and bullish call levels' : 'subdued sideways noise with low speculative interest'}.`;
-        }
-
-        const sentInstExplainer = document.getElementById('sentInstExplainer');
-        if (sentInstExplainer) {
-            sentInstExplainer.textContent = `Tracking Coinbase Premium Gap, Grayscale Net Flows, and CME Non-Commercial Traders positions for ${baseSymbol}. Metrics reveal active institutional ${der.sentiment.institutionalSentiment > 50 ? 'inventory accumulation during dips' : 'hedging via short perpetual options protection'}.`;
-        }
+        setText('sentNewsExplainer', `No live news sentiment API is configured for ${baseSymbol}. News weighting is set to 0% so AI scores are not biased by fabricated headlines.`);
+        setText('sentSocialExplainer', `No live social sentiment feed is connected for ${baseSymbol}. Excluded from AI scoring.`);
+        setText('sentInstExplainer', `No live institutional/ETF flow API is connected for ${baseSymbol}. Excluded from AI scoring.`);
     }
 
     renderProbabilities(probs) {
@@ -2483,7 +2637,7 @@ class AppController {
      */
     recalculatePositionSize() {
         const accountVal = parseFloat(document.getElementById('calcAccountSize')?.value || 10000);
-        const riskPct = parseFloat(document.getElementById('calcRiskPct')?.value || 2.0);
+        const riskPct = parseFloat(document.getElementById('calcRiskPct')?.value || 1.0);
 
         const activeSetupPrice = this.chartManager.cachedCandles.length > 0 ? this.chartManager.cachedCandles[this.chartManager.cachedCandles.length - 1].close : 0;
         const slPriceText = document.getElementById('valStopLoss')?.textContent.replace('$', '');
@@ -2492,83 +2646,15 @@ class AppController {
         const sizeLabel = document.getElementById('valPositionSize');
         const maxLossLabel = document.getElementById('valMaxLoss');
 
-        if (!activeSetupPrice || !slPrice || isNaN(accountVal) || isNaN(riskPct)) {
-            if (sizeLabel) sizeLabel.textContent = "--";
+        const sizing = this.riskCalculator.calculatePositionSizing(accountVal, riskPct, activeSetupPrice, slPrice);
+        if (maxLossLabel) maxLossLabel.textContent = `$${sizing.maxLossUsd.toFixed(2)}`;
+        if (sizing.quantity <= 0) {
+            if (sizeLabel) sizeLabel.textContent = '--';
             return;
         }
-
-        const maxLoss = accountVal * (riskPct / 100);
-        if (maxLossLabel) maxLossLabel.textContent = `$${maxLoss.toFixed(2)}`;
-
-        const stopDistancePct = Math.abs(activeSetupPrice - slPrice) / activeSetupPrice;
-        if (stopDistancePct === 0) return;
-
-        const contractsSize = maxLoss / (Math.abs(activeSetupPrice - slPrice));
-        const totalNotional = contractsSize * activeSetupPrice;
-
         if (sizeLabel) {
-            sizeLabel.textContent = `${contractsSize.toFixed(3)} ${this.currentSymbol.replace('USDT', '')} ($${formatPrice(totalNotional)})`;
+            sizeLabel.textContent = `${sizing.quantity.toFixed(3)} ${this.currentSymbol.replace('USDT', '')} ($${formatPrice(sizing.notionalUsd)})`;
         }
-    }
-
-    /**
-     * News and Sentiment Generative Feeds
-     */
-    generateNewsFeed(symbol) {
-        const coin = symbol.replace('USDT', '');
-        const newsItems = [
-            {
-                headline: `${coin} institutional investment spikes as spot ETFs see massive daily inflows.`,
-                impactScore: 40,
-                credibility: 'Bloomberg Terminal',
-                recency: '15m ago',
-                category: 'ETF News'
-            },
-            {
-                headline: `Regulatory framework approved for crypto derivatives, bolstering market liquidity.`,
-                impactScore: 55,
-                credibility: 'Reuters Financial',
-                recency: '45m ago',
-                category: 'Regulation'
-            },
-            {
-                headline: `Whales accumulate $150M worth of ${coin} over the past 48 hours.`,
-                impactScore: 35,
-                credibility: 'Glassnode Alerts',
-                recency: '2h ago',
-                category: 'Whale Activity'
-            },
-            {
-                headline: `New protocol upgrade scheduled for next month; expected to increase transaction throughput.`,
-                impactScore: 20,
-                credibility: 'Core Dev Release',
-                recency: '4h ago',
-                category: 'Network Upgrade'
-            },
-            {
-                headline: `Short-term futures liquidations hit $80M amidst sudden leverage squeeze.`,
-                impactScore: -15,
-                credibility: 'Coinglass Feed',
-                recency: '1h ago',
-                category: 'Macroeconomic Events'
-            }
-        ];
-        const index = (symbol.length + new Date().getMinutes()) % newsItems.length;
-        return newsItems[index];
-    }
-
-    generateSentimentData(symbol) {
-        const score = 55 + (symbol.charCodeAt(0) % 25);
-        let label = 'Greed';
-        if (score > 75) label = 'Extreme Greed';
-        else if (score < 45) label = 'Fear';
-
-        return {
-            value: score,
-            label: label,
-            fundingRate: 0.01 + (symbol.charCodeAt(1) % 10) * 0.005,
-            openInterest: 1.2e9 + (symbol.charCodeAt(2) % 15) * 5e7
-        };
     }
 
     /**
@@ -2654,7 +2740,7 @@ class AppController {
         const targetValue = triggerInput ? triggerInput.value.trim() : '';
 
         if (type.includes('level') && !targetValue) {
-            alert('Please specify an exact target boundary level price point for this alert');
+            this.showToast('Please specify a target price level for this alert.', 'warning');
             return;
         }
 
@@ -3101,7 +3187,7 @@ class AppController {
                         <span class="font-semibold text-purple-400">${spread.toFixed(1)}%</span>
                     </div>
                 `;
-            });
+            }).join('');
         }
 
         if (trendingDiv) trendingDiv.innerHTML = sortedChange.slice(2, 6).map(mapCoinRow).join('');
@@ -3122,73 +3208,104 @@ class AppController {
     }
 
     /**
-     * Simulated Order Flow real-time activity
+     * Render real live Binance USDT-M Futures order book depth & imbalance
      */
-    startOrderFlowSimulations() {
-        setInterval(() => {
-            const currentClose = this.chartManager.cachedCandles.length > 0 ? this.chartManager.cachedCandles[this.chartManager.cachedCandles.length - 1].close : 95000;
-            const spread = 0.05 + Math.random() * 0.45;
+    renderOrderBook(depth) {
+        if (!depth || !Array.isArray(depth.bids) || !Array.isArray(depth.asks)) return;
 
-            // Generate Bids / Asks
-            const asksList = document.getElementById('orderBookAsks');
-            const bidsList = document.getElementById('orderBookBids');
-            const spreadEl = document.getElementById('ofSpread');
+        const asksList = document.getElementById('orderBookAsks');
+        const bidsList = document.getElementById('orderBookBids');
+        const spreadEl = document.getElementById('ofSpread');
 
-            if (spreadEl) spreadEl.textContent = spread.toFixed(2);
+        const topAsks = depth.asks.slice(0, 6);
+        const topBids = depth.bids.slice(0, 6);
 
-            const mapOrder = (price, colorClass) => `
-                <div class="flex justify-between ${colorClass}">
-                    <span class="price font-semibold">${formatPrice(price)}</span>
-                    <span class="amount font-medium">${(0.1 + Math.random() * 6).toFixed(3)}</span>
-                </div>
-            `;
+        if (spreadEl && topAsks.length > 0 && topBids.length > 0) {
+            const spread = topAsks[0][0] - topBids[0][0];
+            spreadEl.textContent = formatPrice(Math.max(0, spread));
+        }
 
-            if (asksList) {
-                asksList.innerHTML = [1, 2, 3].map(i => {
-                    return mapOrder(currentClose + spread + i * (Math.random() * 1.5), 'text-red-400');
-                }).reverse().join('');
-            }
+        const mapOrder = ([price, qty], colorClass) => `
+            <div class="flex justify-between ${colorClass}">
+                <span class="price font-semibold">${formatPrice(price)}</span>
+                <span class="amount font-medium">${qty.toFixed(3)}</span>
+            </div>
+        `;
 
-            if (bidsList) {
-                bidsList.innerHTML = [1, 2, 3].map(i => {
-                    return mapOrder(currentClose - spread - i * (Math.random() * 1.5), 'text-green-400');
-                }).join('');
-            }
+        if (asksList) {
+            asksList.innerHTML = [...topAsks].reverse().map(lvl => mapOrder(lvl, 'text-red-400')).join('');
+        }
+        if (bidsList) {
+            bidsList.innerHTML = topBids.map(lvl => mapOrder(lvl, 'text-green-400')).join('');
+        }
 
-            // Updates Imbalance Bars
-            const bidsPct = 40 + Math.round(Math.random() * 20);
-            const asksPct = 100 - bidsPct;
+        const sumBids = depth.bids.reduce((s, [, q]) => s + q, 0);
+        const sumAsks = depth.asks.reduce((s, [, q]) => s + q, 0);
+        const total = sumBids + sumAsks;
+        const bidsPct = total > 0 ? Math.round((sumBids / total) * 100) : 50;
+        const asksPct = 100 - bidsPct;
 
-            const bidsPctText = document.getElementById('ofBidsPct');
-            const asksPctText = document.getElementById('ofAsksPct');
-            const bidsPctBar = document.getElementById('ofBidsBar');
-            const asksPctBar = document.getElementById('ofAsksBar');
+        const bidsPctText = document.getElementById('ofBidsPct');
+        const asksPctText = document.getElementById('ofAsksPct');
+        const bidsPctBar = document.getElementById('ofBidsBar');
+        const asksPctBar = document.getElementById('ofAsksBar');
+        if (bidsPctText) bidsPctText.textContent = `${bidsPct}%`;
+        if (asksPctText) asksPctText.textContent = `${asksPct}%`;
+        if (bidsPctBar) bidsPctBar.style.width = `${bidsPct}%`;
+        if (asksPctBar) asksPctBar.style.width = `${asksPct}%`;
+    }
 
-            if (bidsPctText) bidsPctText.textContent = `${bidsPct}%`;
-            if (asksPctText) asksPctText.textContent = `${asksPct}%`;
-            if (bidsPctBar) bidsPctBar.style.width = `${bidsPct}%`;
-            if (asksPctBar) asksPctBar.style.width = `${asksPct}%`;
+    /**
+     * Append real large aggTrades (>= $25k notional) from Binance Futures stream
+     */
+    handleLiveAggTrade(trade) {
+        if (!trade || trade.notional < 25000) return;
+        const largeTracker = document.getElementById('largeTradesTracker');
+        if (!largeTracker) return;
 
-            // Random big block trades
-            if (Math.random() > 0.6) {
-                const largeTracker = document.getElementById('largeTradesTracker');
-                if (largeTracker) {
-                    const isBuy = Math.random() > 0.48;
-                    const amount = (5 + Math.random() * 35);
-                    const notional = amount * currentClose;
-                    const timeStr = new Date().toLocaleTimeString();
-                    const colorClass = isBuy ? "text-green-400" : "text-red-400";
-                    const actStr = isBuy ? "BUY" : "SELL";
+        const isBuy = !trade.isBuyerMaker;
+        const colorClass = isBuy ? 'text-green-400' : 'text-red-400';
+        const actStr = isBuy ? 'BUY' : 'SELL';
+        const timeStr = new Date(trade.time || Date.now()).toLocaleTimeString();
+        const coin = this.currentSymbol.replace('USDT', '');
 
-                    const tradeHtml = `<div class="flex justify-between ${colorClass}"><span class="time">${timeStr}</span><span>${actStr} ${amount.toFixed(2)} ${this.currentSymbol.replace('USDT', '')} ($${formatVolume(notional)})</span></div>`;
-                    largeTracker.insertAdjacentHTML('afterbegin', tradeHtml);
+        const tradeHtml = `<div class="flex justify-between ${colorClass}"><span class="time">${timeStr}</span><span>${actStr} ${trade.qty.toFixed(3)} ${coin} ($${formatVolume(trade.notional)})</span></div>`;
+        largeTracker.insertAdjacentHTML('afterbegin', tradeHtml);
+        while (largeTracker.children.length > 15) {
+            largeTracker.lastElementChild.remove();
+        }
+    }
 
-                    if (largeTracker.children.length > 10) {
-                        largeTracker.lastElementChild.remove();
-                    }
-                }
-            }
-        }, 1500);
+    /**
+     * Render real observed Binance Futures forceOrder liquidations + swing structural references
+     */
+    renderLiquidationSummary() {
+        let longUsd = 0;
+        let shortUsd = 0;
+        for (const ev of this.observedLiquidations) {
+            if (ev.side === 'SELL') longUsd += ev.notional || 0;
+            else if (ev.side === 'BUY') shortUsd += ev.notional || 0;
+        }
+
+        const liqLongs = document.getElementById('liqLongs');
+        const liqShorts = document.getElementById('liqShorts');
+        if (liqLongs) liqLongs.textContent = `$${formatVolume(longUsd)}`;
+        if (liqShorts) liqShorts.textContent = `$${formatVolume(shortUsd)}`;
+
+        const zones = this.chartManager.detectedZones;
+        const liqHighCluster = document.getElementById('liqHighCluster');
+        const liqBullHunt = document.getElementById('liqBullHunt');
+        const liqBearHunt = document.getElementById('liqBearHunt');
+        const liqSqueezeZone = document.getElementById('liqSqueezeZone');
+
+        if (liqHighCluster) liqHighCluster.textContent = zones?.liquidityLow ? `$${formatPrice(zones.liquidityLow)}` : '---';
+        if (liqBullHunt) liqBullHunt.textContent = zones?.support ? `$${formatPrice(zones.support.pivot)}` : '---';
+        if (liqBearHunt) liqBearHunt.textContent = zones?.resistance ? `$${formatPrice(zones.resistance.pivot)}` : '---';
+        if (liqSqueezeZone) {
+            liqSqueezeZone.textContent = this.observedLiquidations.length > 0
+                ? `${this.observedLiquidations.length} live forceOrders observed`
+                : 'Listening to !forceOrder stream';
+        }
     }
 
     /**
@@ -3209,7 +3326,7 @@ class AppController {
                 recText = "Potential Setup";
             }
         } else if (recText === "WAIT" || recText === "Avoid Trade" || recText === "AVOID TRADE") {
-            alert("No actionable trade setup exists at this time. Change settings or select another asset.");
+            this.showToast('No actionable setup right now. Wait for confirmation or adjust settings.', 'warning');
             return;
         }
 
@@ -3250,7 +3367,36 @@ class AppController {
         this.journal.unshift(logEntry);
         localStorage.setItem('nexus_trade_journal', JSON.stringify(this.journal));
         this.renderJournalTable();
-        alert(`Successfully logged ${this.currentSymbol} setup into local AI Trade Journal!`);
+
+        // Persist to SQLite backend when online
+        if (this.assistantUI?.backendOnline) {
+            const tp = this.latestDecision?.tradePlan || {};
+            fetch('/api/journal', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    id: logEntry.id,
+                    symbol: logEntry.coin,
+                    timeframe: logEntry.timeframe,
+                    direction: tp.direction || (logEntry.recommendation.toUpperCase().includes('SHORT') ? 'SHORT' : 'LONG'),
+                    entry_price: currentPrice,
+                    stop_loss: tp.stopLoss || null,
+                    tp1: tp.tp1 || null,
+                    tp2: tp.tp2 || null,
+                    tp3: tp.tp3 || null,
+                    quality_score: parseFloat(logEntry.quality) || null,
+                    confidence: logEntry.confidence,
+                    outcome: 'OPEN',
+                    thesis: logEntry.thesis,
+                    entry_reason: logEntry.reasonEntry,
+                    exit_reason: logEntry.reasonExit,
+                    lessons_learned: logEntry.lessonsLearned,
+                    ai_review: logEntry.aiPostTradeReview,
+                    snapshot: this.latestDecision?.snapshot || null
+                })
+            }).catch(err => console.warn('SQLite journal save failed:', err));
+        }
+        this.showToast(`Logged ${this.currentSymbol} setup to Trade Journal.`, 'success');
     }
 
     toggleJournalDetails(id) {
@@ -3348,6 +3494,15 @@ class AppController {
         });
         localStorage.setItem('nexus_trade_journal', JSON.stringify(this.journal));
         this.renderJournalTable();
+
+        if (this.assistantUI?.backendOnline) {
+            const updated = this.journal.find(t => t.id === id);
+            fetch(`/api/journal/${encodeURIComponent(id)}`, {
+                method: 'PATCH',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ outcome, ai_review: updated?.aiPostTradeReview || '' })
+            }).catch(err => console.warn('SQLite journal update failed:', err));
+        }
     }
 
     showAiAssessmentModal() {
@@ -3383,29 +3538,48 @@ class AppController {
         const marketCondition = decision.layers.marketStructure.condition || 'CONSOLIDATING';
         const signalStrength = decision.trendStrength || 'NORMAL';
 
-        // Section 3: AI Reasoning checklist
-        const rsiVal = decision.layers.momentum.score ? (50 + decision.layers.momentum.score * 0.25).toFixed(1) : '50.0';
-        const rvolVal = decision.layers.volume.rvol ? `${(decision.layers.volume.rvol * 100).toFixed(0)}%` : '100%';
-        const openInterestValue = decision.layers.sentiment.score ? `$${formatVolume(1.2e9 + (decision.layers.sentiment.score * 1e7))}` : 'Not Available';
-        const supportVal = decision.layers.marketStructure.swingLow ? formatPrice(decision.layers.marketStructure.swingLow) : 'Not Available';
-        const resistanceVal = decision.layers.marketStructure.swingHigh ? formatPrice(decision.layers.marketStructure.swingHigh) : 'Not Available';
+        // Section 3: AI Reasoning checklist — strictly real calculated values
+        const ind = decision.indicators || {};
+        const rsiVal = typeof ind.rsi14 === 'number' ? ind.rsi14.toFixed(1) : 'N/A';
+        const adxVal = typeof ind.adx14 === 'number' ? ind.adx14.toFixed(1) : 'N/A';
+        const rvolVal = typeof decision.layers?.volume?.rvol === 'number' ? `${decision.layers.volume.rvol.toFixed(2)}x` : 'N/A';
+        const oiData = this.latestDerivatives?.openInterest;
+        const fundData = this.latestDerivatives?.fundingRate;
+        const openInterestValue = oiData?.available && oiData.usdValue !== null ? `$${formatVolume(oiData.usdValue)}` : 'Unavailable';
+        const fundingText = fundData?.available && typeof fundData.valuePct === 'number'
+            ? `${fundData.valuePct >= 0 ? '+' : ''}${fundData.valuePct.toFixed(4)}%`
+            : 'Unavailable';
+        const supportVal = decision.layers?.marketStructure?.swingLow ? formatPrice(decision.layers.marketStructure.swingLow) : 'N/A';
+        const resistanceVal = decision.layers?.marketStructure?.swingHigh ? formatPrice(decision.layers.marketStructure.swingHigh) : 'N/A';
 
-        // Build dynamically aligned indicators metrics array
+        const emaDesc = (ind.ema9 !== null && ind.ema20 !== null && ind.ema50 !== null && ind.ema200 !== null)
+            ? `EMA9 ${formatPrice(ind.ema9)} | EMA20 ${formatPrice(ind.ema20)} | EMA50 ${formatPrice(ind.ema50)} | EMA200 ${formatPrice(ind.ema200)}`
+            : 'EMA warming up';
+
+        const macdDesc = (typeof ind.macdLine === 'number' && typeof ind.macdSignal === 'number')
+            ? `MACD ${ind.macdLine.toFixed(4)} vs Signal ${ind.macdSignal.toFixed(4)} (cross: ${ind.macdCross || 'none'})`
+            : 'MACD warming up';
+
+        const vwapDesc = typeof ind.vwap === 'number'
+            ? `VWAP ${formatPrice(ind.vwap)} (price ${currentPrice >= ind.vwap ? 'above' : 'below'})`
+            : 'VWAP unavailable';
+
+        const tfUp = this.currentTimeframe.toUpperCase();
         const reasoningItems = [
-            { title: 'Trend Alignment', desc: `Multi-timeframe bias is ${decision.currentMarketBias}`, conf: '85%' },
-            { title: 'EMA Alignment', desc: 'EMA9 > EMA20 > EMA50 > EMA200', conf: '95%' },
-            { title: 'MACD crossover', desc: decision.layers.momentum.reasons.find(r => r.includes('MACD')) || 'MACD lines consolidated', conf: '88%' },
-            { title: 'RSI Momentum', desc: `RSI = ${rsiVal} healthy momentum corridor`, conf: '90%' },
-            { title: 'Volume Surge', desc: `RVOL is ${rvolVal} against 24H average`, conf: '82%' },
-            { title: 'S/R Bounds', desc: `Price hovering near key horizontal bounds`, conf: '76%' },
-            { title: 'ADX strength', desc: `ADX = ${(decision.score + 50) * 0.4} trend index`, conf: '80%' },
-            { title: 'VWAP Level', desc: `Price hovering relative to VWAP center`, conf: '85%' },
-            { title: 'Market Structure', desc: `HH/HL swings detected in short-term frames`, conf: '91%' },
-            { title: 'Divergence Monitor', desc: decision.layers.momentum.divergence || 'No divergence detected', conf: '94%' },
-            { title: 'Macro News', desc: decision.layers.news.headline || 'No high-impact economic news', conf: '89%' },
-            { title: 'Funding Rate Bias', desc: 'Neutral perpetual funding rate carry', conf: '92%' },
-            { title: 'Open Interest', desc: `OI is ${openInterestValue} inside session`, conf: '84%' },
-            { title: 'Liquidation Clusters', desc: 'Squeeze clusters calculated above/below bounds', conf: '80%' }
+            { title: 'MTF Alignment', desc: `${decision.layers?.multiTimeframe?.agreement || 'N/A'} (${decision.currentMarketBias})`, conf: `${decision.confidenceBreakdown?.trend ?? 0}%` },
+            { title: 'EMA Values', desc: emaDesc, conf: `${decision.confidenceBreakdown?.trend ?? 0}%` },
+            { title: 'MACD State', desc: macdDesc, conf: `${decision.confidenceBreakdown?.momentum ?? 0}%` },
+            { title: 'RSI(14)', desc: `Actual RSI = ${rsiVal}`, conf: `${decision.confidenceBreakdown?.momentum ?? 0}%` },
+            { title: 'Relative Volume', desc: `RVOL = ${rvolVal} (${decision.layers?.volume?.obvTrend || 'N/A'})`, conf: `${decision.confidenceBreakdown?.volume ?? 0}%` },
+            { title: 'S/R Swing Bounds', desc: `Support $${supportVal} | Resistance $${resistanceVal}`, conf: `${decision.confidenceBreakdown?.supportResistance ?? 0}%` },
+            { title: 'ADX(14)', desc: `Actual ADX = ${adxVal} (${decision.trendStrength})`, conf: `${decision.confidenceBreakdown?.marketStructure ?? 0}%` },
+            { title: 'Daily VWAP', desc: vwapDesc, conf: `${decision.confidenceBreakdown?.trend ?? 0}%` },
+            { title: 'Market Structure', desc: decision.layers?.marketStructure?.explanation || 'N/A', conf: `${decision.confidenceBreakdown?.marketStructure ?? 0}%` },
+            { title: 'RSI Divergence', desc: decision.layers?.momentum?.divergence || 'None', conf: `${decision.confidenceBreakdown?.momentum ?? 0}%` },
+            { title: 'Live News', desc: decision.layers?.news?.available ? decision.layers.news.headline : 'No live news feed connected (excluded)', conf: `${decision.confidenceBreakdown?.news ?? 0}%` },
+            { title: 'Funding Rate', desc: `Binance Futures: ${fundingText}`, conf: fundData?.available ? 'Live' : 'N/A' },
+            { title: 'Open Interest', desc: `Binance Futures: ${openInterestValue}`, conf: oiData?.available ? 'Live' : 'N/A' },
+            { title: 'Liquidations', desc: `${this.observedLiquidations.length} live forceOrders observed this session`, conf: this.observedLiquidations.length > 0 ? 'Live' : 'Idle' }
         ];
 
         // Section 4: Multi-Timeframe Confirmation Progress Indicator
@@ -3414,35 +3588,20 @@ class AppController {
         const agreementPercent = Math.round((agreementCount / totalMtfCount) * 100);
 
         // Section 5: Market Structure
-        const currentSwing = isLong ? 'Higher High' : (isShort ? 'Lower Low' : 'Equal High');
-        const prevSwing = isLong ? 'Higher Low' : (isShort ? 'Lower High' : 'Equal Low');
+        const currentSwing = decision.layers?.marketStructure?.isHH ? 'Higher High' : (decision.layers?.marketStructure?.isLL ? 'Lower Low' : 'Range Swing');
+        const prevSwing = decision.layers?.marketStructure?.isHL ? 'Higher Low' : (decision.layers?.marketStructure?.isLH ? 'Lower High' : 'Range Swing');
 
-        // Section 8: Invalidation Setup Rules list
+        // Section 8: Invalidation Setup Rules (dynamic from real values)
         const invalidationPoints = [
-            `Price closes 15m candle below critical Daily Support @ $${supportVal}`,
-            `EMA20 crosses in death crossover beneath key EMA50`,
-            `MACD histogram momentum turns negative in distribution`,
-            `RVOL volume metric drops below 100% 24H session average`,
-            `Strong bearish macro news or regulation updates appear on Bloomberg`,
-            `Market Structure breaks key swing low to create a Lower Low`
+            `Closed ${tfUp} candle beyond Stop Loss $${formatPrice(decision.tradePlan?.stopLoss || 0)}`,
+            `Structure break past support $${supportVal} or resistance $${resistanceVal}`,
+            `SuperTrend flips opposite current ${ind.supertrendDir === 1 ? 'Bullish' : 'Bearish'} state`,
+            `MACD histogram reverses across zero line`
         ];
 
-        // Section 9: Side-by-Side cases
-        const bullEvidence = [
-            'Trend is strongly bullish',
-            'Solid EMA stacking alignment',
-            'Buyers defended key support',
-            'Positive forward momentum',
-            'Institutional volume expansion',
-            'Short-term structure intact'
-        ];
-        const bearEvidence = [
-            'Overhead resistance too close',
-            'RSI approaching overbought levels',
-            'Possible local liquidity hunt sweep',
-            'High-impact news expected later',
-            'Funding premium starting to tick positive'
-        ];
+        // Section 9: Real evidence from AI Engine
+        const bullEvidence = decision.explainability?.supportingEvidence || [];
+        const bearEvidence = decision.explainability?.contradictingEvidence || [];
 
         // Section 11: Factors reducing confidence (WHY NOT)
         const lowConfidenceFactors = [
@@ -3753,134 +3912,52 @@ class AppController {
         this.journal = this.journal.filter(t => t.id !== id);
         localStorage.setItem('nexus_trade_journal', JSON.stringify(this.journal));
         this.renderJournalTable();
-    }
 
-    /**
-     * Institutional Macroeconomic Calendar events populator
-     */
-    renderEconomicCalendar() {
-        const tbody = document.getElementById('economicCalendarTableBody');
-        if (!tbody) return;
-
-        // Realistic live calendar events relative to current system date
-        const events = [
-            {
-                date: "Today, 13:30 UTC",
-                country: "US",
-                indicator: "Core CPI (YoY)",
-                impact: "HIGH",
-                forecast: "3.2%",
-                previous: "3.3%",
-                actual: "3.1%",
-                bias: "Highly Bullish - core inflation is cooling rapidly, accelerating risk-on perpetual inflows."
-            },
-            {
-                date: "Tomorrow, 19:00 UTC",
-                country: "US",
-                indicator: "FOMC Interest Rate Decision",
-                impact: "HIGH",
-                forecast: "5.25%",
-                previous: "5.25%",
-                actual: "Pending",
-                bias: "High Volatility - rate freeze expected; post-meeting press conference will dictate CME bias."
-            },
-            {
-                date: "Friday, 12:30 UTC",
-                country: "US",
-                indicator: "Nonfarm Payrolls (NFP)",
-                impact: "HIGH",
-                forecast: "185K",
-                previous: "220K",
-                actual: "Pending",
-                bias: "Moderate Volatility - tight labor print would raise Fed hawkish risks, negative for crypto."
-            },
-            {
-                date: "Next Monday, 14:00 UTC",
-                country: "US",
-                indicator: "ISM Manufacturing PMI",
-                impact: "MED",
-                forecast: "48.2",
-                previous: "47.5",
-                actual: "Pending",
-                bias: "Sideways Momentum - industrial contraction may spur rate cut expectations, mildly positive."
-            },
-            {
-                date: "Next Wednesday, 08:30 UTC",
-                country: "EU",
-                indicator: "HICP Inflation (YoY)",
-                impact: "MED",
-                forecast: "2.4%",
-                previous: "2.6%",
-                actual: "Pending",
-                bias: "Sideways - Eurozone cooling is positive for global liquidity buffers."
-            },
-            {
-                date: "Next Friday, 16:00 UTC",
-                country: "US",
-                indicator: "CME Bitcoin Options Expiry",
-                impact: "LOW",
-                forecast: "$1.2B Open Int",
-                previous: "$950M Open Int",
-                actual: "Active",
-                bias: "Pinning - options pain point calculations support a squeeze toward historical high-density zones."
-            }
-        ];
-
-        tbody.innerHTML = events.map(ev => {
-            let impactClass = "bg-blue-500/10 text-blue-400 border border-blue-500/20";
-            if (ev.impact === "HIGH") impactClass = "bg-red-500/10 text-red-400 border border-red-500/20";
-            if (ev.impact === "MED") impactClass = "bg-yellow-500/10 text-yellow-400 border border-yellow-500/20";
-
-            let actClass = "text-gray-400 font-medium";
-            if (ev.actual.includes("%") || ev.actual.includes("B")) {
-                actClass = "text-green-400 font-bold font-mono bg-green-950/20 px-1.5 py-0.5 rounded border border-green-500/15";
-            } else if (ev.actual === "Pending") {
-                actClass = "text-amber-500 font-bold font-mono bg-amber-950/20 px-1.5 py-0.5 rounded border border-amber-500/15 animate-pulse";
-            }
-
-            return `
-                <tr class="border-b border-gray-800/40 hover:bg-[#1e2329]/60 text-xs">
-                    <td class="p-3 font-mono text-gray-400">${ev.date}</td>
-                    <td class="p-3 font-bold text-white flex items-center space-x-1">
-                        <span class="text-sm">${ev.country === "US" ? "🇺🇸" : "🇪🇺"}</span>
-                        <span>${ev.country}</span>
-                    </td>
-                    <td class="p-3 text-white font-semibold">${ev.indicator}</td>
-                    <td class="p-3 text-center">
-                        <span class="px-2 py-0.5 rounded text-[10px] font-bold ${impactClass}">${ev.impact} IMPACT</span>
-                    </td>
-                    <td class="p-3 text-right font-mono">${ev.forecast}</td>
-                    <td class="p-3 text-right font-mono text-gray-400">${ev.previous}</td>
-                    <td class="p-3 text-right ${actClass}">${ev.actual}</td>
-                    <td class="p-3 text-gray-300">${ev.bias}</td>
-                </tr>
-            `;
-        }).join('');
-
-        // Dynamic commentary explanation for active symbol
-        const macroLiveInsightText = document.getElementById('macroLiveInsightText');
-        if (macroLiveInsightText) {
-            macroLiveInsightText.textContent = `Analyzing US Macro Indicators for ${this.currentSymbol}. Core CPI deviance is at -0.1% versus consensus forecasts. This minor cooling eases Federal Reserve monetary velocity burdens, establishing a net positive accumulation runway for ${this.currentSymbol} across high-conviction order flow support zones. Monitor upcoming FOMC Minutes tomorrow for perpetual market liquidations.`;
+        if (this.assistantUI?.backendOnline) {
+            fetch(`/api/journal/${encodeURIComponent(id)}`, { method: 'DELETE' })
+                .catch(err => console.warn('SQLite journal delete failed:', err));
         }
     }
 
     /**
-     * Rule-Based Strategic Trade Setup Checklist
+     * Economic Calendar — honest empty state until a live macro API is connected
+     */
+    renderEconomicCalendar() {
+        const tbody = document.getElementById('economicCalendarTableBody');
+        if (tbody) {
+            tbody.innerHTML = `
+                <tr>
+                    <td colspan="8" class="p-6 text-center text-xs text-gray-400">
+                        No live economic calendar API is connected. Hardcoded CPI/FOMC/NFP events have been removed to keep trading analysis accurate.
+                    </td>
+                </tr>
+            `;
+        }
+
+        const macroLiveInsightText = document.getElementById('macroLiveInsightText');
+        if (macroLiveInsightText) {
+            macroLiveInsightText.textContent = `Macroeconomic calendar feed is not connected for ${this.currentSymbol}. Connect a verified provider (e.g., Finnhub / TradingEconomics) via a backend before using macro events in AI decisions.`;
+        }
+    }
+
+    /**
+     * Rule-Based Strategic Trade Setup Checklist (real metrics only)
      */
     renderTradeChecklist() {
         const checklistSymbolLabel = document.getElementById('checklistSymbolLabel');
         if (checklistSymbolLabel) checklistSymbolLabel.textContent = this.currentSymbol;
 
         const decision = this.latestDecision || {
-            score: 50,
+            score: 0,
             recommendation: 'WAIT',
-            tradeQuality: 50,
+            tradeQuality: 0,
             currentMarketBias: 'Neutral',
-            trendStrength: 'Medium',
-            tradePlan: { riskReward: '1:1.5' }
+            trendStrength: 'Weak',
+            layers: { volume: { rvol: 0 }, volatility: { suitability: 'Unavailable', rating: 'Unavailable' } },
+            tradePlan: { riskRewardValue: 0, riskRewardRatio: '--' }
         };
 
-        const rvolVal = ((this.currentSymbol.charCodeAt(0) % 15) / 10 + 0.5);
+        const rvolVal = typeof decision.layers?.volume?.rvol === 'number' ? decision.layers.volume.rvol : 0;
 
         // 1. Trend Alignment
         const trendIcon = document.getElementById('chkTrendIcon');
@@ -3896,11 +3973,12 @@ class AppController {
         // 2. Smart Money Structural transition
         const structIcon = document.getElementById('chkStructureIcon');
         const structValue = document.getElementById('chkStructureValue');
-        const hasSMC = decision.smc && decision.smc.institutionalBias && decision.smc.institutionalBias.bias !== 'Neutral';
+        const smcBias = decision.smc?.institutionalBias?.bias || 'Neutral Bias';
+        const hasSMC = !smcBias.includes('Neutral');
         if (structIcon && structValue) {
             structIcon.textContent = hasSMC ? "✔" : "❌";
             structIcon.className = hasSMC ? "text-green-500 font-bold" : "text-red-500 font-bold";
-            structValue.textContent = hasSMC ? `${decision.smc.institutionalBias.bias} BOS` : "No Breakout Spotted";
+            structValue.textContent = hasSMC ? smcBias : "Neutral SMC Bias";
             structValue.className = hasSMC ? "text-[10px] font-bold px-2 py-0.5 rounded text-green-400 bg-green-950/20 border border-green-800/20" : "text-[10px] font-mono text-gray-400 bg-gray-800 px-2 py-0.5 rounded";
         }
 
@@ -3911,14 +3989,14 @@ class AppController {
         if (zonesIcon && zonesValue) {
             zonesIcon.textContent = hasZones ? "✔" : "❌";
             zonesIcon.className = hasZones ? "text-green-500 font-bold" : "text-red-500 font-bold";
-            zonesValue.textContent = hasZones ? "Zone Confirmed" : "Awaiting Retest";
+            zonesValue.textContent = hasZones ? "Zone Mapped" : "Awaiting Zones";
             zonesValue.className = hasZones ? "text-[10px] font-bold px-2 py-0.5 rounded text-green-400 bg-green-950/20 border border-green-800/20" : "text-[10px] font-mono text-gray-400 bg-gray-800 px-2 py-0.5 rounded";
         }
 
-        // 4. Volume Surge
+        // 4. Real Volume Surge (RVOL from candle history)
         const volIcon = document.getElementById('chkVolumeIcon');
         const volValue = document.getElementById('chkVolumeValue');
-        const isVolSurge = rvolVal >= 1.0;
+        const isVolSurge = rvolVal >= 1.2;
         if (volIcon && volValue) {
             volIcon.textContent = isVolSurge ? "✔" : "❌";
             volIcon.className = isVolSurge ? "text-green-500 font-bold" : "text-red-500 font-bold";
@@ -3926,30 +4004,30 @@ class AppController {
             volValue.className = isVolSurge ? "text-[10px] font-bold px-2 py-0.5 rounded text-green-400 bg-green-950/20 border border-green-800/20" : "text-[10px] font-mono text-gray-400 bg-gray-800 px-2 py-0.5 rounded";
         }
 
-        // 5. Risk Reward ratio
+        // 5. Real Risk-Reward ratio from tradePlan.riskRewardValue
         const rrIcon = document.getElementById('chkRatioIcon');
         const rrValue = document.getElementById('chkRatioValue');
-        let ratio = 1.5;
-        if (decision.tradePlan && decision.tradePlan.riskReward) {
-            const split = decision.tradePlan.riskReward.split(':');
-            if (split[1]) ratio = parseFloat(split[1]);
+        let ratio = Number(decision.tradePlan?.riskRewardValue) || 0;
+        if (!ratio && decision.tradePlan?.riskRewardRatio) {
+            const split = decision.tradePlan.riskRewardRatio.split(':');
+            if (split[1]) ratio = parseFloat(split[1]) || 0;
         }
-        const isRRValid = ratio >= 2.0;
+        const isRRValid = ratio >= 1.5;
         if (rrIcon && rrValue) {
             rrIcon.textContent = isRRValid ? "✔" : "❌";
             rrIcon.className = isRRValid ? "text-green-500 font-bold" : "text-red-500 font-bold";
-            rrValue.textContent = `1:${ratio.toFixed(1)}`;
+            rrValue.textContent = ratio > 0 ? `1:${ratio.toFixed(2)}` : '--';
             rrValue.className = isRRValid ? "text-[10px] font-bold px-2 py-0.5 rounded text-green-400 bg-green-950/20 border border-green-800/20" : "text-[10px] font-mono text-gray-400 bg-gray-800 px-2 py-0.5 rounded";
         }
 
-        // 6. Liquidation Hazard
+        // 6. Liquidation / Data Safety
         const liqIcon = document.getElementById('chkLiqIcon');
         const liqValue = document.getElementById('chkLiqValue');
-        const isLiqSafe = decision.recommendation !== "Avoid Trade";
+        const isLiqSafe = decision.riskLevel !== 'Extreme' && decision.recommendation !== 'DATA UNAVAILABLE';
         if (liqIcon && liqValue) {
             liqIcon.textContent = isLiqSafe ? "✔" : "❌";
             liqIcon.className = isLiqSafe ? "text-green-500 font-bold" : "text-red-500 font-bold";
-            liqValue.textContent = isLiqSafe ? "Protected SL" : "Hazardous Margin";
+            liqValue.textContent = isLiqSafe ? `Risk: ${decision.riskLevel}` : `High/Extreme Risk`;
             liqValue.className = isLiqSafe ? "text-[10px] font-bold px-2 py-0.5 rounded text-green-400 bg-green-950/20 border border-green-800/20" : "text-[10px] font-mono text-red-400 bg-red-950/20 px-2 py-0.5 rounded";
         }
 
@@ -3964,14 +4042,16 @@ class AppController {
             qualValue.className = isQualSafe ? "text-[10px] font-bold px-2 py-0.5 rounded text-green-400 bg-green-950/20 border border-green-800/20" : "text-[10px] font-mono text-red-400 bg-red-950/20 px-2 py-0.5 rounded";
         }
 
-        // 8. Volatility Match
+        // 8. Real Volatility Suitability
         const volChIcon = document.getElementById('chkVolatilityIcon');
         const volChValue = document.getElementById('chkVolatilityValue');
+        const volSuit = decision.layers?.volatility?.suitability || 'Unavailable';
+        const isVolSafe = volSuit !== 'No Trade' && volSuit !== 'High-Risk Conditions' && volSuit !== 'Unavailable';
         if (volChIcon && volChValue) {
-            volChIcon.textContent = "✔";
-            volChIcon.className = "text-green-500 font-bold";
-            volChValue.textContent = "Stable Corridor";
-            volChValue.className = "text-[10px] font-bold px-2 py-0.5 rounded text-green-400 bg-green-950/20 border border-green-800/20";
+            volChIcon.textContent = isVolSafe ? "✔" : "❌";
+            volChIcon.className = isVolSafe ? "text-green-500 font-bold" : "text-red-500 font-bold";
+            volChValue.textContent = volSuit;
+            volChValue.className = isVolSafe ? "text-[10px] font-bold px-2 py-0.5 rounded text-green-400 bg-green-950/20 border border-green-800/20" : "text-[10px] font-mono text-red-400 bg-red-950/20 px-2 py-0.5 rounded";
         }
     }
 
@@ -4030,104 +4110,18 @@ class AppController {
     }
 
     /**
-     * Custom detailed News articles rendering
+     * News Intelligence Center — honest empty state until a live news API is wired
      */
     renderNewsArticles() {
         const feedList = document.getElementById('newsFeedList');
         if (!feedList) return;
 
-        const categoryFilter = document.getElementById('newsCategorySelect')?.value || 'all';
-        const impactFilter = document.getElementById('newsImpactSelect')?.value || 'all';
-
-        const newsItems = [
-            {
-                headline: `SEC expected to approve multiple ETF options applications by next Friday.`,
-                category: `ETF`,
-                impact: `high`,
-                impactScore: `+75`,
-                confidence: `92%`,
-                source: `Reuters Pro`,
-                time: `12m ago`,
-                sentiment: `Bullish`
-            },
-            {
-                headline: `Binance announces upcoming core node network upgrades for major EVM assets.`,
-                category: `upgrade`,
-                impact: `med`,
-                impactScore: `+22`,
-                confidence: `85%`,
-                source: `Exchange News`,
-                time: `34m ago`,
-                sentiment: `Neutral`
-            },
-            {
-                headline: `Major whale wallets deposit $320M in stablecoins onto dYdX, preparing for long trades.`,
-                category: `announcement`,
-                impact: `high`,
-                impactScore: `+64`,
-                confidence: `89%`,
-                source: `Glassnode Feed`,
-                time: `1h ago`,
-                sentiment: `Bullish`
-            },
-            {
-                headline: `Global government derivatives regulation taskforce schedules surprise summit next Tuesday.`,
-                category: `regulation`,
-                impact: `med`,
-                impactScore: `-12`,
-                confidence: `76%`,
-                source: `Bloomberg Policy`,
-                time: `2h ago`,
-                sentiment: `Bearish`
-            },
-            {
-                headline: `Upcoming token unlock schedule signals over $420M in supply flooding the spot markets.`,
-                category: `unlock`,
-                impact: `low`,
-                impactScore: `-5`,
-                confidence: `94%`,
-                source: `TokenUnlocks Alert`,
-                time: `4h ago`,
-                sentiment: `Bearish`
-            }
-        ];
-
-        let filtered = [...newsItems];
-        if (categoryFilter !== 'all') {
-            filtered = filtered.filter(item => item.category === categoryFilter);
-        }
-        if (impactFilter !== 'all') {
-            filtered = filtered.filter(item => item.impact === impactFilter);
-        }
-
-        if (filtered.length === 0) {
-            feedList.innerHTML = `<div class="p-4 text-center text-gray-500 text-xs col-span-2">No news articles match criteria.</div>`;
-            return;
-        }
-
-        feedList.innerHTML = filtered.map(item => {
-            const isBull = item.sentiment === "Bullish";
-            const sentColor = isBull ? "text-green-400 bg-green-500/10 border-green-500/20" : (item.sentiment === "Bearish" ? "text-red-400 bg-red-500/10 border-red-500/20" : "text-gray-400 bg-gray-500/10 border-gray-500/20");
-
-            return `
-                <div class="bg-[#1e2329] p-3.5 rounded border border-gray-800 flex flex-col justify-between space-y-2">
-                    <div>
-                        <div class="flex items-center justify-between text-[10px] text-gray-400 mb-1">
-                            <span class="font-bold uppercase tracking-wider">${item.category} | ${item.source}</span>
-                            <span class="font-mono">${item.time}</span>
-                        </div>
-                        <p class="text-xs text-white font-semibold leading-relaxed">"${item.headline}"</p>
-                    </div>
-                    <div class="flex items-center justify-between text-[10px] font-mono border-t border-gray-800/80 pt-2">
-                        <span class="px-2 py-0.5 rounded border font-bold ${sentColor}">${item.sentiment}</span>
-                        <div class="flex space-x-3 text-gray-400">
-                            <span>Impact: <strong class="${item.impactScore.includes('+') ? 'text-green-500' : 'text-red-500'}">${item.impactScore}</strong></span>
-                            <span>Confidence: <strong class="text-white">${item.confidence}</strong></span>
-                        </div>
-                    </div>
-                </div>
-            `;
-        }).join('');
+        feedList.innerHTML = `
+            <div class="bg-[#1e2329] p-5 rounded border border-gray-800 col-span-2 text-center space-y-1.5">
+                <p class="text-xs font-bold text-amber-400">No Live News API Configured — Excluded From AI Scoring</p>
+                <p class="text-[11px] text-gray-400">Simulated headlines were removed so your trading assistant only receives verified market data. Connect a live provider (e.g., CryptoPanic or Finnhub) via a backend proxy to enable news intelligence.</p>
+            </div>
+        `;
     }
 
     updateTokenInfoTab(symbol, lastPrice) {
@@ -4263,61 +4257,35 @@ class AppController {
         // Title of Markets Table Header on Right Column
         setElText('tokenMarketsName', token.name);
 
-        // Now populate Exchange Markets table body
+        // Verified live Exchange Markets row only (Binance USDT-M Futures)
         const tableBody = document.getElementById('tokenMarketsTableBody');
         if (tableBody) {
-            // Exchanges list
-            const exchanges = [
-                { name: 'Hotcoin', pairSuffix: '/USDT', priceMult: 0.9995, changeOfs: -0.05, spread: '0.014%', volMult: 0.12 },
-                { name: 'Binance', pairSuffix: '/USDT', priceMult: 1.0000, changeOfs: 0.0, spread: '0.014%', volMult: 0.45 },
-                { name: 'BitMart', pairSuffix: '/USDT', priceMult: 1.0002, changeOfs: 0.04, spread: '0.014%', volMult: 0.25 },
-                { name: 'Gate', pairSuffix: '/USDT', priceMult: 1.0002, changeOfs: 0.05, spread: '0.014%', volMult: 0.15 },
-                { name: 'OKX', pairSuffix: '/USDT', priceMult: 1.0001, changeOfs: -0.01, spread: '0.014%', volMult: 0.10 },
-                { name: 'Coinbase', pairSuffix: '/USD', priceMult: 0.9992, changeOfs: 0.18, spread: '0.014%', volMult: 0.14 }
-            ];
-
-            // Get change info from watchlist if possible
-            let baseChange = -2.01;
-            if (this.tickersCache && this.tickersCache.length > 0) {
-                const ticker = this.tickersCache.find(t => t.symbol.toUpperCase() === symbol.toUpperCase());
-                if (ticker) {
-                    baseChange = ticker.priceChangePercent;
-                }
-            }
-
-            tableBody.innerHTML = exchanges.map(ex => {
-                const exPrice = lastPrice * ex.priceMult;
-                const exChange = baseChange + ex.changeOfs;
-                const exHigh = exPrice * 1.025;
-                const exLow = exPrice * 0.975;
-                const exVol = h24Vol * ex.volMult;
-                const tokenVol = exVol / lastPrice;
-
-                const changeColor = exChange >= 0 ? 'text-[#0ecb81]' : 'text-[#f6465d]';
-                const sign = exChange >= 0 ? '+' : '';
-
-                // We can show the values in USDT or USD depending on pairSuffix
-                const unit = ex.pairSuffix.replace('/', '');
-
-                return `
+            const ticker = (this.tickersCache || []).find(t => t.symbol.toUpperCase() === symbol.toUpperCase());
+            if (!ticker) {
+                tableBody.innerHTML = `<tr><td colspan="8" class="p-3 text-center text-xs text-gray-500">Live Binance Futures market ticker unavailable.</td></tr>`;
+            } else {
+                const changeColor = ticker.priceChangePercent >= 0 ? 'text-[#0ecb81]' : 'text-[#f6465d]';
+                const sign = ticker.priceChangePercent >= 0 ? '+' : '';
+                const sourceLabel = this.latestCandlesMeta?.source === 'binance-spot' ? 'Binance Spot' : 'Binance Futures';
+                tableBody.innerHTML = `
                     <tr class="border-b border-gray-800/40 hover:bg-[#1e2329]/60 text-xs text-gray-300">
                         <td class="p-2 font-bold text-white flex items-center space-x-1.5">
-                            <span class="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse"></span>
-                            <span>${ex.name}</span>
+                            <span class="w-1.5 h-1.5 rounded-full bg-green-500"></span>
+                            <span>${sourceLabel}</span>
                         </td>
-                        <td class="p-2 font-semibold text-gray-400">${baseSymbol}${ex.pairSuffix}</td>
-                        <td class="p-2 font-mono text-white font-bold">${unit} ${formatPrice(exPrice)}</td>
-                        <td class="p-2 font-mono font-bold ${changeColor}">${sign}${exChange.toFixed(2)}%</td>
-                        <td class="p-2 font-mono">${unit} ${formatPrice(exHigh)}</td>
-                        <td class="p-2 font-mono">${unit} ${formatPrice(exLow)}</td>
-                        <td class="p-2 font-mono font-bold text-amber-500">${ex.spread}</td>
+                        <td class="p-2 font-semibold text-gray-400">${baseSymbol}/USDT</td>
+                        <td class="p-2 font-mono text-white font-bold">USDT ${formatPrice(ticker.lastPrice)}</td>
+                        <td class="p-2 font-mono font-bold ${changeColor}">${sign}${ticker.priceChangePercent.toFixed(2)}%</td>
+                        <td class="p-2 font-mono">USDT ${formatPrice(ticker.highPrice)}</td>
+                        <td class="p-2 font-mono">USDT ${formatPrice(ticker.lowPrice)}</td>
+                        <td class="p-2 font-mono text-gray-400">Live Book</td>
                         <td class="p-2 font-mono font-medium">
-                            <div>$${formatVolume(exVol)}</div>
-                            <div class="text-[9px] text-gray-500">${formatVolume(tokenVol)} ${baseSymbol}</div>
+                            <div>$${formatVolume(ticker.quoteVolume)}</div>
+                            <div class="text-[9px] text-gray-500">${formatVolume(ticker.volume)} ${baseSymbol}</div>
                         </td>
                     </tr>
                 `;
-            }).join('');
+            }
         }
     }
 
@@ -4477,7 +4445,7 @@ class AppController {
                 }
 
                 clearInterval(this.countdownInterval);
-                this.candleConfirmed = true;
+                // Do NOT force candleConfirmed from wall-clock timer — exchange kline.x sets it
                 this.loadActiveSymbol(this.currentSymbol).then(() => {
                     this.startCandleCountdown();
                 });

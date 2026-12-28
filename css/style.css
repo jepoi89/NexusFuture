@@ -172,6 +172,8 @@ body.fullscreen-chart-active .select-none.bg-[#0b0e11] /* Dual-bar auto analysis
 
 body.fullscreen-chart-active #workspaceRightColumn,
 body.fullscreen-chart-active #workspaceResizer,
+body.fullscreen-chart-active #marketsSidebar,
+body.fullscreen-chart-active #compactSignalBar,
 body.fullscreen-chart-active #bottomPanelContainer
 {
     display: none !important;
@@ -199,5 +201,66 @@ body.fullscreen-chart-active #chartContainer {
 body.fullscreen-chart-active #chartDiv {
     height: calc(100vh - 40px) !important;
     flex: 1 !important;
+}
+
+/* --- Pro UX Terminal Redesign Tokens & Utilities --- */
+.tabular-nums {
+    font-variant-numeric: tabular-nums;
+}
+
+#marketsSidebar {
+    transition: width 0.25s cubic-bezier(0.4, 0, 0.2, 1), min-width 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.markets-collapsed #marketsSidebar {
+    width: 0 !important;
+    min-width: 0 !important;
+    display: none !important;
+}
+
+.market-row {
+    border-left: 2px solid transparent;
+    transition: background-color 0.12s ease, border-color 0.12s ease;
+}
+
+.market-row:hover {
+    background-color: #171c26;
+}
+
+.market-row-active {
+    background-color: rgba(245, 158, 11, 0.10) !important;
+    border-left-color: #f59e0b !important;
+}
+
+.right-panel-tab-btn {
+    transition: color 0.15s ease, border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.right-panel-tab-btn.active {
+    color: #f59e0b;
+    border-bottom-color: #f59e0b;
+    background-color: rgba(245, 158, 11, 0.06);
+}
+
+.market-cat-pill.active {
+    background-color: #f59e0b !important;
+    color: #0b0e11 !important;
+    border-color: #f59e0b !important;
+    font-weight: 800;
+}
+
+.quick-pin-btn.active {
+    background-color: rgba(245, 158, 11, 0.18) !important;
+    color: #fbbf24 !important;
+    border-color: rgba(245, 158, 11, 0.5) !important;
+}
+
+@keyframes toastSlideIn {
+    from { opacity: 0; transform: translateY(10px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+
+.nexus-toast {
+    animation: toastSlideIn 0.18s ease-out;
 }
 

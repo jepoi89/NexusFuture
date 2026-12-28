@@ -4,13 +4,22 @@
 
 export class AlertsManager {
     constructor() {
-        this.alerts = JSON.parse(localStorage.getItem('nexus_trading_alerts') || '[]');
+        this.alerts = this._loadAlerts();
         this.triggeredHistory = [];
         this.soundEnabled = false;
 
         // Initialize browser notification permission
-        if ('Notification' in window && Notification.permission === 'default') {
+        if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'default') {
             Notification.requestPermission();
+        }
+    }
+
+    _loadAlerts() {
+        if (typeof localStorage === 'undefined') return [];
+        try {
+            return JSON.parse(localStorage.getItem('nexus_trading_alerts') || '[]');
+        } catch (_err) {
+            return [];
         }
     }
 
@@ -42,7 +51,9 @@ export class AlertsManager {
     }
 
     saveAlerts() {
-        localStorage.setItem('nexus_trading_alerts', JSON.stringify(this.alerts));
+        if (typeof localStorage !== 'undefined') {
+            localStorage.setItem('nexus_trading_alerts', JSON.stringify(this.alerts));
+        }
     }
 
     /**
@@ -143,7 +154,7 @@ export class AlertsManager {
         const title = `🚨 NEXUS Alert: ${alert.symbol}`;
         
         // 1. Browser Notification
-        if ('Notification' in window && Notification.permission === 'granted') {
+        if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted') {
             try {
                 new Notification(title, { body: message });
             } catch (err) {
@@ -152,7 +163,7 @@ export class AlertsManager {
         }
 
         // 2. Audio Chime (synthesized with Web Audio API)
-        if (this.soundEnabled) {
+        if (this.soundEnabled && typeof window !== 'undefined') {
             try {
                 const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
                 
@@ -181,7 +192,7 @@ export class AlertsManager {
         }
 
         // 3. Trigger callback list for UI alerts
-        if (window.onAlertTriggered) {
+        if (typeof window !== 'undefined' && window.onAlertTriggered) {
             window.onAlertTriggered({
                 id: alert.id,
                 symbol: alert.symbol,

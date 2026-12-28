@@ -652,9 +652,17 @@ export class SMCEngine {
 
         // Sweeps & Stop Hunts (last 5 candles)
         const recentSweeps = sweepsAndStopHunts.sweeps;
+        let hasBullishSweep = false;
+        let hasBearishSweep = false;
         recentSweeps.forEach(s => {
-            if (s.type.includes('Bullish')) bullishPoints += 4;
-            if (s.type.includes('Bearish')) bearishPoints += 4;
+            if (s.type.includes('Bullish')) {
+                bullishPoints += 4;
+                hasBullishSweep = true;
+            }
+            if (s.type.includes('Bearish')) {
+                bearishPoints += 4;
+                hasBearishSweep = true;
+            }
         });
 
         // Unmitigated (active) blocks and FVGs
@@ -664,28 +672,59 @@ export class SMCEngine {
         const bearishFvgs = fvgsResult.fvgs.filter(f => f.type.includes('Bearish'));
 
         // If price is near (within 1.5% of) active Order Blocks / FVGs
+        let nearBullishOb = false;
+        let nearBearishOb = false;
+        let nearBullishFvg = false;
+        let nearBearishFvg = false;
+
         bullishBlocks.forEach(b => {
             if (currentPrice > b.low && currentPrice < b.high * 1.015) {
                 bullishPoints += 3; // resting demand
+                nearBullishOb = true;
             }
         });
 
         bearishBlocks.forEach(b => {
             if (currentPrice < b.high && currentPrice > b.low * 0.985) {
                 bearishPoints += 3; // resting supply
+                nearBearishOb = true;
             }
         });
 
-        // Compute final bias state
+        bullishFvgs.forEach(f => {
+            if (currentPrice >= f.low * 0.99 && currentPrice <= f.high * 1.015) {
+                bullishPoints += 2;
+                nearBullishFvg = true;
+            }
+        });
+
+        bearishFvgs.forEach(f => {
+            if (currentPrice <= f.high * 1.01 && currentPrice >= f.low * 0.985) {
+                bearishPoints += 2;
+                nearBearishFvg = true;
+            }
+        });
+
+        // Compute final bias state with evidence-backed explanation
         let bias = 'Neutral Bias';
-        let explanation = 'Smart money order flow is currently balanced. Institutional market participants are standing aside or consolidating inventory within standard range equilibrium. No major liquidity gaps or order block imbalances are actively targeted.';
+        let explanation = 'Smart money order flow is currently balanced. No decisive institutional imbalance or liquidity sweep is confirmed.';
 
         if (bullishPoints > bearishPoints + 2) {
             bias = 'Bullish Bias';
-            explanation = `Smart money order flow is firmly Bullish. Institutions are actively accumulating positions within the Discount zone. Price has successfully swept Sell Side Liquidity (SSL) and resting stops below key equal lows, signaling a completed liquidity hunt. Rest retracement targets reside at unmitigated bullish order blocks, with price expected to push upwards toward buy side liquidity pools.`;
+            const evidence = [];
+            if (premiumDiscount.zone === 'Discount Zone') evidence.push('price is trading in the Discount zone');
+            if (hasBullishSweep) evidence.push('a recent Sell Side Liquidity (SSL) sweep was detected');
+            if (nearBullishOb) evidence.push('price is reacting near an active bullish order block');
+            if (nearBullishFvg) evidence.push('price is near an unmitigated bullish FVG');
+            explanation = `Smart money order flow leans Bullish (score ${bullishPoints} vs ${bearishPoints}): ${evidence.length ? evidence.join(', ') : 'cumulative bullish SMC factors outweigh bearish factors'}.`;
         } else if (bearishPoints > bullishPoints + 2) {
             bias = 'Bearish Bias';
-            explanation = `Smart money order flow is heavily Bearish. Distribution is highly active within Premium price territories. A successful sweep of Buy Side Liquidity (BSL) has been executed, trapping breakout buyers near local swing highs. Price has broken key bullish structures, forming unmitigated bearish order blocks and fair value gaps above, paving the path downwards toward discount liquidity pools.`;
+            const evidence = [];
+            if (premiumDiscount.zone === 'Premium Zone') evidence.push('price is trading in the Premium zone');
+            if (hasBearishSweep) evidence.push('a recent Buy Side Liquidity (BSL) sweep was detected');
+            if (nearBearishOb) evidence.push('price is reacting near an active bearish order block');
+            if (nearBearishFvg) evidence.push('price is near an unmitigated bearish FVG');
+            explanation = `Smart money order flow leans Bearish (score ${bearishPoints} vs ${bullishPoints}): ${evidence.length ? evidence.join(', ') : 'cumulative bearish SMC factors outweigh bullish factors'}.`;
         }
 
         return {
